@@ -1,0 +1,14 @@
+@import "tailwindcss/theme.css" prefix(tw);
+@import "tailwindcss/utilities.css" prefix(tw);
+
+/* Tailwind v4, deliberately WITHOUT preflight: the ported styles.css is
+   the design foundation and must render exactly like the live site.
+   Utilities are prefixed (tw-*) so they can never collide with the
+   existing class names. Brand tokens for future data-driven views. */
+@theme prefix(tw) {
+  --color-glacier: #9cbde0;
+  --color-glacier-ink: #2e5a85;
+  --color-safety: #ff5f00;
+  --font-display: "Inter Tight", "Inter", sans-serif;
+  --font-sans: "Inter", sans-serif;
+}
