@@ -1,81 +1,5 @@
       (function () {
         'use strict';
-        /* ============ API layer — real FastAPI backend ============
-           The demo talks to the Saylient API (GET /health,
-           POST /v1/suggest, POST /v1/analyze) configured in config.js
-           (default http://localhost:8000, overridable with ?api=<url>).
-           When the API answers, the demo always uses the real response;
-           the built-in demo rewrite is only a fallback when the API is
-           unreachable — never a broken error state. */
-        var config = window.SAYLIENT_CONFIG || {};
-        var apiBase = (config.apiBaseUrl || '').replace(/\/+$/, '');
-        var apiTimeoutMs = config.apiTimeoutMs || 5000;
-        try {
-          var apiParam = new URLSearchParams(window.location.search).get('api');
-          if (apiParam) { apiBase = apiParam.replace(/\/+$/, ''); }
-        } catch (e) { /* URLSearchParams unavailable — ignore */ }
-        var apiAvailable = false;
-        var apiStatus = document.getElementById('apiStatus');
-        function fetchWithTimeout(url, options, timeoutMs) {
-          var controller = new AbortController();
-          var timer = setTimeout(function () { controller.abort(); }, timeoutMs);
-          var opts = options || {};
-          opts.signal = controller.signal;
-          return fetch(url, opts).finally(function () { clearTimeout(timer); });
-        }
-        function checkApi() {
-          if (!apiBase) { return; }
-          fetchWithTimeout(apiBase + '/health', {}, 3000).then(function (res) {
-            if (!res.ok) { throw new Error('health ' + res.status); }
-            return res.json();
-          }).then(function (health) {
-            apiAvailable = true;
-            var extra = health.llm_enabled
-              ? ' · live LLM (' + (health.llm_model || health.llm_provider) + ')'
-              : ' · rule-based engine';
-            if (apiStatus) { apiStatus.textContent = 'Connected to the Saylient API' + extra + '.'; }
-          }).catch(function () {
-            apiAvailable = false;
-            if (apiStatus) { apiStatus.textContent = 'Demo mode — API not reachable, using the built-in demo.'; }
-          });
-        }
-        checkApi();
-        /* API tones are polite | friendly | firm | formal (docs/openapi.yaml).
-           The UI's "Short" is a length preference, not a tone: request the
-           polite reply and pick the shortest of the three replies instead. */
-        var TONE_MAP = { professional: 'polite', friendly: 'friendly', firm: 'firm', short: 'polite' };
-        function pickReply(data, tone) {
-          var replies = data && data.replies;
-          if (!Array.isArray(replies) || replies.length !== 3) { return null; }
-          var valid = replies.filter(function (r) { return r && typeof r.text === 'string' && r.text.trim(); });
-          if (valid.length !== 3) { return null; }
-          if (tone === 'short') {
-            return valid.slice().sort(function (a, b) { return a.text.length - b.text.length; })[0].text;
-          }
-          var match = valid.filter(function (r) { return r.tone === TONE_MAP[tone]; })[0];
-          return match ? match.text : valid[0].text;
-        }
-        function suggestViaApi(text, tone) {
-          return fetchWithTimeout(apiBase + '/v1/suggest', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: text, tone: TONE_MAP[tone] }),
-          }, apiTimeoutMs).then(function (res) {
-            if (!res.ok) { throw new Error('suggest ' + res.status); }
-            return res.json();
-          });
-        }
-        function analyzeViaApi(text) {
-          return fetchWithTimeout(apiBase + '/v1/analyze', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: text }),
-          }, apiTimeoutMs).then(function (res) {
-            if (!res.ok) { throw new Error('analyze ' + res.status); }
-            return res.json();
-          });
-        }
-
         var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         /* ============ App data ============ */
@@ -94,13 +18,38 @@
         if (appsRow) {
           appsRow.innerHTML = APPS.map(function (a) { return '<span class="pill-chip neu-sm">' + a + '</span>'; }).join('');
         }
-        var appsRowExt = document.getElementById('appsRowExt');
-        if (appsRowExt) {
-          appsRowExt.innerHTML = APPS.map(function (a) { return '<span class="pill-chip neu-sm">' + a + '</span>'; }).join('');
-        }
 
         /* ============ Router ============ */
-        var VIEWS = ['home', 'features', 'theory', 'about', 'extension', 'login'];
+        var VIEWS = ['home', 'features', 'theory', 'about', 'login'];
+
+        /* Per-view entrance: when a non-home view opens, its headings,
+           cards, panels and text rise in with a staggered fade — the
+           same calm motion as the home hero. Classes are stripped and
+           re-applied on every switch, so the animation replays each
+           time the page is opened. Home keeps its own hero entrance
+           and scroll reveals. Skipped entirely for reduced motion. */
+        var ENTER_SEL = '.page-head, .section-head, .feat, .panel, .step, .faq, .stat, .cta-band, .demo, .chip-row, .login-left, .login-right';
+        /* Entrance stagger is weighted by importance, not a uniform
+           metronome: the page head lands first, then cards in
+           reading order with uneven gaps, and the total delay is
+           capped at 500ms so a view never feels gated. */
+        var ENTER_DELAYS = [0, 70, 150, 210, 290, 350, 420, 470];
+        function animateView(name) {
+          if (reduced || name === 'home') { return; }
+          var viewEl = document.getElementById('view-' + name);
+          if (!viewEl) { return; }
+          var items = viewEl.querySelectorAll(ENTER_SEL);
+          items.forEach(function (el) {
+            el.classList.remove('enter-item');
+            el.style.removeProperty('--enter-delay');
+          });
+          void viewEl.offsetWidth;
+          items.forEach(function (el, i) {
+            var d = i < ENTER_DELAYS.length ? ENTER_DELAYS[i] : 500;
+            el.style.setProperty('--enter-delay', d + 'ms');
+            el.classList.add('enter-item');
+          });
+        }
         function show(name, skipHash) {
           if (VIEWS.indexOf(name) === -1) { name = 'home'; }
           VIEWS.forEach(function (v) {
@@ -116,6 +65,7 @@
             try { history.replaceState(null, '', '#/' + name); } catch (e) {}
           }
           initReveals();
+          animateView(name);
         }
         function scrollToId(id) {
           show('home');
@@ -139,75 +89,94 @@
         var startHash = (location.hash || '').replace('#/', '').replace('#', '');
         if (VIEWS.indexOf(startHash) !== -1 && startHash !== 'home') { show(startHash, true); }
 
-        /* ============ Rotating hero word ============ */
-        var rotator = document.getElementById('rotator');
-        var WORDS = ['Polished', 'Calmer', 'Clearer', 'Kinder'];
-        if (rotator && !reduced) {
-          var wi = 0;
-          setInterval(function () {
-            wi = (wi + 1) % WORDS.length;
-            rotator.classList.remove('swap');
-            void rotator.offsetWidth;
-            rotator.textContent = WORDS[wi];
-            rotator.classList.add('swap');
-          }, 2600);
+        /* ============ Provably hero — headline switch + colour wave ============
+           The hero starts fully monochrome. The switch inside the
+           headline ("p[switch]lite.") flips .is-verified on the hero:
+           Glacier Blue wash fades in, the primary CTA turns solid
+           Safety Orange, badge / seals / pills take colour. One auto-demo
+           flip fires a few seconds after load unless the user has
+           already toggled; click and the V key toggle it back and
+           forth, fully reversible. */
+        var pvHero = document.getElementById('pvHero');
+        var pvSwitch = document.getElementById('pvSwitch');
+        var pvSealText = document.getElementById('pvSealText');
+        var pvUserTouched = false;
+        function pvSetVerified(on) {
+          if (!pvHero) { return; }
+          pvHero.classList.toggle('is-verified', on);
+          if (pvSwitch) { pvSwitch.setAttribute('aria-checked', on ? 'true' : 'false'); }
+          if (pvSealText) { pvSealText.textContent = on ? 'OFFICIALLY VERIFIED OFFICIALLY VERIFIED ' : 'READY TO VERIFY READY TO VERIFY '; }
         }
-
-        /* ============ Hero typewriter loop ============ */
-        var DRAFT_TXT = 'hi, invoice #1048 is still unpaid. plz pay asap, its been 2 weeks';
-        var OUTS = {
-          professional: "Hello, I hope you're well. This is a polite reminder that invoice #1048, issued two weeks ago, is still outstanding. Could you please arrange payment at your earliest convenience? Thank you.",
-          friendly: "Hi there! Just a friendly nudge — invoice #1048 from two weeks ago is still open. Whenever you get a moment, we'd really appreciate the payment. Thanks so much!",
-          firm: 'Hello, invoice #1048 is now two weeks overdue. Please arrange payment promptly, and let us know once it has been settled. Thank you.',
-          short: 'Hi — a quick reminder that invoice #1048 (two weeks old) is still unpaid. Please pay when you can. Thanks!'
-        };
-        var TONE_ORDER = ['professional', 'friendly', 'firm', 'short'];
-        var typeDraft = document.getElementById('typeDraft');
-        var typeOut = document.getElementById('typeOut');
-        var draftCaret = document.getElementById('draftCaret');
-        var outCaret = document.getElementById('outCaret');
-        var mockTones = Array.prototype.slice.call(document.querySelectorAll('.mock-tone'));
-
-        function setMockTone(tone) {
-          mockTones.forEach(function (el) {
-            el.classList.toggle('on', el.getAttribute('data-mtone') === tone);
-          });
+        function pvToggle() {
+          pvUserTouched = true;
+          pvSetVerified(!pvHero.classList.contains('is-verified'));
         }
-        function typeInto(el, text, speed, done) {
-          var i = 0;
-          (function step() {
-            if (i <= text.length) {
-              el.textContent = text.slice(0, i);
-              i++;
-              setTimeout(step, speed);
-            } else if (done) { done(); }
-          })();
-        }
-        function heroLoop(idx) {
-          var tone = TONE_ORDER[idx % TONE_ORDER.length];
-          setMockTone(tone);
-          typeOut.textContent = '';
-          outCaret.style.display = 'none';
-          draftCaret.style.display = '';
-          typeInto(typeDraft, DRAFT_TXT, 34, function () {
-            setTimeout(function () {
-              draftCaret.style.display = 'none';
-              outCaret.style.display = '';
-              typeInto(typeOut, OUTS[tone], 13, function () {
-                setTimeout(function () { heroLoop(idx + 1); }, 3600);
-              });
-            }, 650);
-          });
-        }
-        if (typeDraft && typeOut) {
-          if (reduced) {
-            setMockTone('professional');
-            typeDraft.textContent = DRAFT_TXT;
-            typeOut.textContent = OUTS.professional;
-            draftCaret.style.display = 'none';
-          } else {
-            heroLoop(0);
+        if (pvSwitch) { pvSwitch.addEventListener('click', pvToggle); }
+        document.addEventListener('keydown', function (e) {
+          if (!pvHero || pvHero.offsetParent === null) { return; }
+          if ((e.key === 'v' || e.key === 'V') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            var t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) { return; }
+            pvToggle();
           }
+        });
+        setTimeout(function () { if (!pvUserTouched) { pvSetVerified(true); } }, 3000);
+
+        /* ============ Provably hero — fanned reply-card stack ============
+           Drag the front card sideways (or focus the stack and use
+           the arrow keys) to cycle the three tone cards; releasing
+           below the threshold springs the card back into place. */
+        var pvStack = document.getElementById('pvStack');
+        if (pvStack) {
+          var pvCards = Array.prototype.slice.call(pvStack.querySelectorAll('.pv-card'));
+          var pvPos = [
+            'rotate(-2deg) translate(0px, 0px)',
+            'rotate(3.5deg) translate(17px, 13px)',
+            'rotate(7.5deg) translate(32px, 24px)'
+          ];
+          function pvLayout(dragX) {
+            pvCards.forEach(function (card, i) {
+              var t = pvPos[i];
+              if (i === 0 && dragX) { t = 'translate(' + dragX + 'px, 0px) rotate(' + (-2 + dragX / 28) + 'deg)'; }
+              card.style.transform = t;
+              card.style.zIndex = String(30 - i * 10);
+              card.style.opacity = i === 2 ? '.92' : '1';
+            });
+          }
+          function pvCycle(dir) {
+            if (dir > 0) { pvCards.push(pvCards.shift()); }
+            else { pvCards.unshift(pvCards.pop()); }
+            pvLayout(0);
+          }
+          pvLayout(0);
+          var pvDrag = null;
+          pvStack.addEventListener('pointerdown', function (e) {
+            pvDrag = { x: e.clientX, dx: 0 };
+            /* Freeze the front card exactly where it is — even
+               mid-cycle — so the drag starts from its current
+               position instead of snapping to the rest pose. */
+            var card = pvCards[0];
+            var cs = window.getComputedStyle(card).transform;
+            card.style.transition = 'none';
+            if (cs && cs !== 'none') { card.style.transform = cs; }
+          });
+          window.addEventListener('pointermove', function (e) {
+            if (!pvDrag) { return; }
+            pvDrag.dx = e.clientX - pvDrag.x;
+            pvLayout(pvDrag.dx);
+          });
+          window.addEventListener('pointerup', function () {
+            if (!pvDrag) { return; }
+            var dx = pvDrag.dx;
+            pvDrag = null;
+            pvCards[0].style.transition = '';
+            if (Math.abs(dx) > 64) { pvCycle(dx < 0 ? 1 : -1); }
+            else { pvLayout(0); }
+          });
+          pvStack.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowRight') { e.preventDefault(); pvCycle(1); }
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); pvCycle(-1); }
+          });
         }
 
         /* ============ Reveal on scroll + counters ============ */
@@ -260,12 +229,17 @@
         var outputText = document.getElementById('outputText');
         var copyBtn = document.getElementById('copyBtn');
         var copyNote = document.getElementById('copyNote');
-        var outputMeta = document.getElementById('outputMeta');
         var toneBtns = Array.prototype.slice.call(document.querySelectorAll('.tone'));
         var currentTone = 'professional';
         var polished = '';
 
         var SAMPLE_KEY = 'invoice #1048';
+        var OUTS = {
+          professional: "Hello, I hope you're well. This is a polite reminder that invoice #1048, issued two weeks ago, is still outstanding. Could you please arrange payment at your earliest convenience? Thank you.",
+          friendly: "Hi there! Just a friendly nudge — invoice #1048 from two weeks ago is still open. Whenever you get a moment, we'd really appreciate the payment. Thanks so much!",
+          firm: "Hello, invoice #1048 is now two weeks overdue. Please arrange payment promptly, and let us know once it has been settled. Thank you.",
+          short: "Hi — quick reminder that invoice #1048 is still unpaid after two weeks. Please pay when you can. Thank you!"
+        };
         var SAMPLE = OUTS;
 
         function updateCount() { charCount.textContent = draft.value.length + ' / 2,000'; }
@@ -276,7 +250,6 @@
           copyNote.classList.remove('show');
           outputText.classList.add('placeholder');
           outputText.textContent = 'Your polished reply will appear here.';
-          if (outputMeta) { outputMeta.hidden = true; outputMeta.textContent = ''; }
         });
         updateCount();
 
@@ -306,76 +279,28 @@
           if (tone === 'short') { return body; }
           return 'Hello, ' + body.charAt(0).toLowerCase() + body.slice(1) + ' Thank you.';
         }
-        function demoRewrite(text, tone) {
-          return text.toLowerCase().indexOf(SAMPLE_KEY) !== -1 ? SAMPLE[tone] : genericRewrite(text, tone);
-        }
-        function showResult(text, meta) {
-          polished = text;
-          outputText.classList.remove('placeholder');
-          outputText.textContent = text;
-          if (meta && outputMeta) { outputMeta.hidden = false; outputMeta.textContent = meta; }
-          else if (outputMeta) { outputMeta.hidden = true; outputMeta.textContent = ''; }
-          copyBtn.disabled = false;
-        }
-        function metaLine(data, analysis) {
-          var parts = [];
-          if (data && typeof data.score === 'number') { parts.push('Score ' + data.score + '/100'); }
-          if (data && data.scenario) { parts.push('scenario: ' + data.scenario); }
-          if (analysis && analysis.detected_strategy) { parts.push('strategy: ' + analysis.detected_strategy); }
-          if (analysis && analysis.face_threat) { parts.push('face threat: ' + analysis.face_threat); }
-          if (analysis && Array.isArray(analysis.issues) && analysis.issues.length) { parts.push('watch out: ' + analysis.issues.join(', ')); }
-          if (data && data.source === 'llm') { parts.push('via live LLM'); }
-          else if (data && data.source === 'rule_based') { parts.push('via rule-based engine'); }
-          return parts.join(' · ');
-        }
-        var polishing = false;
         function runPolish() {
           var text = draft.value.trim();
           if (!text) {
-            polished = '';
             outputText.classList.add('placeholder');
             outputText.textContent = 'Write a draft first, then polish it.';
-            if (outputMeta) { outputMeta.hidden = true; outputMeta.textContent = ''; }
             copyBtn.disabled = true;
             return;
           }
-          if (polishing) { return; }
-          polishing = true;
+          polished = text.toLowerCase().indexOf(SAMPLE_KEY) !== -1 ? SAMPLE[currentTone] : genericRewrite(text, currentTone);
+          outputText.classList.remove('placeholder');
+          outputText.textContent = polished;
+          copyBtn.disabled = false;
+        }
+        polishBtn.addEventListener('click', function () {
           polishBtn.textContent = 'Polishing…';
           polishBtn.disabled = true;
-          function finish() {
+          setTimeout(function () {
+            runPolish();
             polishBtn.textContent = 'Polish my reply';
             polishBtn.disabled = false;
-            polishing = false;
-          }
-          if (apiAvailable) {
-            suggestViaApi(text, currentTone).then(function (data) {
-              var reply = pickReply(data, currentTone);
-              if (!reply) { throw new Error('unexpected suggest response'); }
-              showResult(reply, metaLine(data, null));
-              finish();
-              /* Enrich the meta line with the rule-engine analysis
-                 (detected strategy, face threat, issues) — fire and
-                 forget; the reply never waits on it. */
-              analyzeViaApi(text).then(function (analysis) {
-                if (polished) { showResult(polished, metaLine(data, analysis)); }
-              }).catch(function () { /* analysis unavailable — keep the reply as is */ });
-            }).catch(function () {
-              /* API failed mid-session: fall back to the demo, never an error. */
-              apiAvailable = false;
-              if (apiStatus) { apiStatus.textContent = 'Demo mode — API stopped responding, using the built-in demo.'; }
-              showResult(demoRewrite(text, currentTone), '');
-              finish();
-            });
-          } else {
-            /* Built-in demo, with the same short beat as the preview. */
-            setTimeout(function () {
-              showResult(demoRewrite(text, currentTone), '');
-              finish();
-            }, 450);
-          }
-        }
-        polishBtn.addEventListener('click', runPolish);
+          }, 450);
+        });
         copyBtn.addEventListener('click', function () {
           if (!polished) { return; }
           function done() {
@@ -397,34 +322,54 @@
           } else { fallback(); }
         });
 
-        /* ============ Theme toggle (dark / light, in-memory only) ============ */
+        /* ============ Theme toggle (dark / light) ============
+           The head script has already set data-theme from the saved
+           choice, or the system preference when nothing is saved.
+           Clicking the nav toggle flips the whole site and saves the
+           choice, so the same mode comes back on the next visit.
+           With no saved choice, a live system change is followed. */
         var themeToggle = document.getElementById('themeToggle');
+        var THEME_KEY = 'saylient-theme';
+        var themeMQ = window.matchMedia('(prefers-color-scheme: dark)');
+        function savedTheme() {
+          try {
+            var s = window.localStorage.getItem(THEME_KEY);
+            return (s === 'dark' || s === 'light') ? s : null;
+          } catch (e) { return null; }
+        }
         function currentTheme() {
           var t = document.documentElement.getAttribute('data-theme');
-          if (t) { return t; }
-          return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          if (t === 'dark' || t === 'light') { return t; }
+          return themeMQ.matches ? 'dark' : 'light';
         }
-        function applyTheme(theme) {
+        function applyTheme(theme, save) {
           document.documentElement.setAttribute('data-theme', theme);
+          if (save) {
+            try { window.localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+          }
           if (themeToggle) {
             var isDark = theme === 'dark';
             themeToggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
             themeToggle.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
           }
         }
-        applyTheme(currentTheme());
+        applyTheme(currentTheme(), false);
         if (themeToggle) {
           themeToggle.addEventListener('click', function () {
-            applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+            applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
           });
         }
+        function onSystemTheme(e) {
+          if (!savedTheme()) { applyTheme(e.matches ? 'dark' : 'light', false); }
+        }
+        if (themeMQ.addEventListener) { themeMQ.addEventListener('change', onSystemTheme); }
+        else if (themeMQ.addListener) { themeMQ.addListener(onSystemTheme); }
 
         /* ============ Auth (login / signup preview) ============ */
         var authForm = document.getElementById('authForm');
         var authTitle = document.getElementById('authTitle');
         var authSub = document.getElementById('authSub');
         var authSubmit = document.getElementById('authSubmit');
-        var authSideTitle = document.getElementById('authSideTitle');
         var nameField = document.getElementById('nameField');
         var confirmField = document.getElementById('confirmField');
         var pwMeter = document.getElementById('pwMeter');
@@ -441,19 +386,20 @@
         function setAuthMode(mode) {
           authMode = mode;
           var signup = mode === 'signup';
-          authTitle.textContent = signup ? 'Create your account' : 'Log in to Saylient';
-          authSub.textContent = signup ? 'Start free — set up in under a minute.' : 'Enter your details to open your workspace.';
-          authSubmit.textContent = signup ? 'Create account' : 'Log in';
-          authSideTitle.textContent = signup ? 'Your words, at their best.' : 'Welcome back to calmer conversations.';
+          authTitle.textContent = signup ? 'Create your account' : 'Welcome back';
+          authSub.textContent = signup ? 'Start free — set up in under a minute.' : 'Sign in to your account';
+          authSubmit.textContent = signup ? 'Create account' : 'Sign in';
           nameField.hidden = !signup;
           if (confirmField) { confirmField.hidden = !signup; }
           if (pwMeter) { pwMeter.hidden = !signup; }
           if (authPass) { authPass.setAttribute('autocomplete', signup ? 'new-password' : 'current-password'); }
           if (authPassConfirm) { authPassConfirm.required = signup; }
           authRow.style.display = signup ? 'none' : '';
-          switchText.textContent = signup ? 'Already have an account?' : 'New to Saylient?';
-          switchModeBtn.textContent = signup ? 'Log in' : 'Create an account';
+          switchText.textContent = signup ? 'Already have an account?' : "Don't have an account?";
+          switchModeBtn.textContent = signup ? 'Sign in' : 'Create one';
           authNote.classList.remove('show');
+          fieldMsg(emailMsg, '');
+          fieldMsg(passMsg, '');
           checkConfirm();
           if (authPass) { updatePwMeter(authPass.value); }
         }
@@ -530,11 +476,11 @@
           var a = analysePassword(pw || '');
           pwScore = a.score;
           if (!pw) {
-            if (pwBar) { pwBar.style.width = '0%'; }
+            if (pwBar) { pwBar.style.transform = 'scaleX(0)'; }
             if (pwLabel) { pwLabel.textContent = 'Start typing a password'; }
             if (pwEntropy) { pwEntropy.textContent = ''; }
           } else {
-            if (pwBar) { pwBar.style.width = Math.max(8, a.score * 25) + '%'; pwBar.style.background = PW_COLORS[a.score]; }
+            if (pwBar) { pwBar.style.transform = 'scaleX(' + (Math.max(8, a.score * 25) / 100) + ')'; pwBar.style.background = PW_COLORS[a.score]; }
             if (pwLabel) { pwLabel.textContent = PW_LABELS[a.score]; }
             if (pwEntropy) { pwEntropy.textContent = '~' + a.bits + ' bits · ' + a.words + (a.words === 1 ? ' word' : ' words'); }
           }
@@ -561,7 +507,7 @@
           return false;
         }
         if (authPass) {
-          authPass.addEventListener('input', function () { updatePwMeter(authPass.value); checkConfirm(); });
+          authPass.addEventListener('input', function () { updatePwMeter(authPass.value); checkConfirm(); fieldMsg(passMsg, ''); });
         }
         if (authPassConfirm) {
           authPassConfirm.addEventListener('input', checkConfirm);
@@ -604,13 +550,33 @@
           });
         }
 
+        /* ---- Per-field validation messages — each clears the
+           moment the user starts typing in that field again. ---- */
+        var authEmail = document.getElementById('authEmail');
+        var emailMsg = document.getElementById('emailMsg');
+        var passMsg = document.getElementById('passMsg');
+        function fieldMsg(el, msg) {
+          if (!el) { return; }
+          el.textContent = msg || '';
+          el.className = 'field-msg' + (msg ? ' show error' : '');
+        }
+        if (authEmail) {
+          authEmail.addEventListener('input', function () { fieldMsg(emailMsg, ''); });
+        }
+
         if (authForm) {
           authForm.addEventListener('submit', function (e) {
             e.preventDefault();
-            var email = document.getElementById('authEmail').value.trim();
+            var email = authEmail.value.trim();
             var pass = authPass.value;
-            if (!email || !pass) {
-              showAuthNote('Please enter your email and password first.');
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+              fieldMsg(emailMsg, email ? 'That email address does not look complete — check it and try again.' : 'Enter your email address.');
+              authEmail.focus();
+              return;
+            }
+            if (!pass) {
+              fieldMsg(passMsg, 'Enter your password.');
+              authPass.focus();
               return;
             }
             if (authMode === 'signup') {
@@ -620,7 +586,7 @@
                 return;
               }
               if (pwScore < 2) {
-                showAuthNote('That password is too weak. Try the passphrase generator above — 4 words + a number + a symbol.');
+                fieldMsg(passMsg, 'That password is too weak. Try the passphrase generator above — 4 words + a number + a symbol.');
                 authPass.focus();
                 return;
               }
@@ -653,4 +619,526 @@
         }
         wireEye('eyeBtn', authPass, 'Hide password', 'Show password');
         wireEye('eyeBtnConfirm', authPassConfirm, 'Hide re-entered password', 'Show re-entered password');
+
+        /* ============ Login — orbit chips + live rewrite card ============
+           Chips ride rotating arms (20s, linear, staggered negative
+           delays so each starts at its own angle); every chip
+           counter-rotates at the same speed so icons stay upright.
+           Four arms run in reverse. On entrance the chips disperse
+           from the centre (the chipIn keyframes). The centre card
+           cycles rewrite examples: the blunt "Before" draft shows,
+           the polished reply types out with a blinking caret, pauses
+           ~1.9s, then fades to the next example — and the matching
+           platform chip (and tone pill) lights up in Safety Orange.
+           With reduced motion, both the orbit and the typing pause:
+           the first example is shown in full, statically. */
+        var ORBIT_ICONS = {
+          chat: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>',
+          sparkle: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+          check: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+          pen: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+          shield: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>'
+        };
+        var ORBIT = [
+          /* inner ring — tone pills */
+          { type: 'tone', label: 'Polite', toneKey: 'polite', r: 124, a: 90 },
+          { type: 'tone', label: 'Friendly', toneKey: 'friendly', r: 124, a: 210, rev: true },
+          { type: 'tone', label: 'Firm', toneKey: 'firm', r: 124, a: 330 },
+          /* middle ring — platform chips */
+          { type: 'platform', label: 'Gmail', key: 'gmail', r: 182, a: 18 },
+          { type: 'platform', label: 'LinkedIn', key: 'linkedin', r: 182, a: 90 },
+          { type: 'platform', label: 'Upwork', key: 'upwork', r: 182, a: 162, rev: true },
+          { type: 'platform', label: 'Fiverr', key: 'fiverr', r: 182, a: 234 },
+          { type: 'platform', label: 'WhatsApp', key: 'whatsapp', r: 182, a: 306, rev: true },
+          /* outer ring — small icon chips */
+          { type: 'icon', icon: 'chat', r: 238, a: 40 },
+          { type: 'icon', icon: 'sparkle', r: 238, a: 112, rev: true },
+          { type: 'icon', icon: 'check', r: 238, a: 184 },
+          { type: 'icon', icon: 'pen', r: 238, a: 256 },
+          { type: 'icon', icon: 'shield', r: 238, a: 328 }
+        ];
+        var orbitChipsEl = document.getElementById('orbitChips');
+        if (orbitChipsEl) {
+          var orbitHtml = '';
+          ORBIT.forEach(function (c, i) {
+            var startA = c.rev ? (360 - c.a) % 360 : c.a;
+            var delay = (-(startA / 360) * 20).toFixed(2) + 's';
+            var cls = 'orbit-chip' + (c.type === 'tone' ? ' tone' : '') + (c.type === 'icon' ? ' icon' : '');
+            var inner = c.type === 'icon' ? ORBIT_ICONS[c.icon]
+              : (c.type === 'platform' ? '<span class="dot" aria-hidden="true"></span>' + c.label : c.label);
+            var data = '';
+            if (c.key) { data += ' data-platform="' + c.key + '"'; }
+            if (c.toneKey) { data += ' data-tone-chip="' + c.toneKey + '"'; }
+            orbitHtml += '<span class="orbit-arm' + (c.rev ? ' rev' : '') + '" style="--d:' + delay + '">'
+              + '<span class="orbit-pos" style="--r:' + c.r + 'px;--in-delay:' + (0.15 + i * 0.07).toFixed(2) + 's">'
+              + '<span class="' + cls + '"' + data + '>' + inner + '</span></span></span>';
+          });
+          orbitChipsEl.innerHTML = orbitHtml;
+        }
+
+        var RW_EXAMPLES = [
+          { key: 'gmail', meta: 'Gmail · Professional', tone: 'Professional', toneKey: 'polite',
+            before: 'hi, invoice #1048 is still unpaid. plz pay asap, its been 2 weeks',
+            after: "Hello, I hope you're well. This is a polite reminder that invoice #1048, issued two weeks ago, is still outstanding. Could you please arrange payment at your earliest convenience? Thank you." },
+          { key: 'whatsapp', meta: 'WhatsApp · Friendly', tone: 'Friendly', toneKey: 'friendly',
+            before: 'cant make it today, something came up. sorry',
+            after: "Hi! Really sorry — something has come up and I can't make it today. Could we move it to tomorrow instead? Thanks so much for understanding!" },
+          { key: 'linkedin', meta: 'LinkedIn · Firm', tone: 'Firm', toneKey: 'firm',
+            before: 'still waiting on those files. third time asking now',
+            after: "Hello, I'm still waiting on the files requested earlier — this is my third follow-up. Please send them today so we can keep the project on schedule. Thank you." },
+          { key: 'upwork', meta: 'Upwork · Friendly', tone: 'Friendly', toneKey: 'friendly',
+            before: 'your price is way too high. do it cheaper or forget it',
+            after: "Hi, thanks for the quote! It's a little above my budget at the moment — is there any flexibility on the price? I'd really like to work with you on this." }
+        ];
+        var rwCard = document.getElementById('rewriteCard');
+        var rwBefore = document.getElementById('rwBefore');
+        var rwAfter = document.getElementById('rwAfter');
+        var rwMeta = document.getElementById('rwMeta');
+        var rwToneLabel = document.getElementById('rwToneLabel');
+        var rwCaret = document.getElementById('rwCaret');
+        function rwSetHot(ex) {
+          document.querySelectorAll('.orbit-chip').forEach(function (chip) {
+            var hot = chip.getAttribute('data-platform') === ex.key || chip.getAttribute('data-tone-chip') === ex.toneKey;
+            chip.classList.toggle('is-hot', hot);
+          });
+        }
+        function rwLoad(i) {
+          var ex = RW_EXAMPLES[i];
+          rwMeta.textContent = ex.meta;
+          rwToneLabel.textContent = ex.tone;
+          rwBefore.textContent = ex.before;
+          rwSetHot(ex);
+          if (reduced) {
+            rwAfter.textContent = ex.after;
+            if (rwCaret) { rwCaret.style.display = 'none'; }
+            return;
+          }
+          rwAfter.textContent = '';
+          if (rwCaret) { rwCaret.style.display = ''; }
+          var n = 0;
+          (function type() {
+            n += 1;
+            rwAfter.textContent = ex.after.slice(0, n);
+            if (n < ex.after.length) { setTimeout(type, 16); }
+            else {
+              setTimeout(function () {
+                rwCard.classList.add('swap');
+                setTimeout(function () {
+                  rwCard.classList.remove('swap');
+                  rwLoad((i + 1) % RW_EXAMPLES.length);
+                }, 380);
+              }, 1900);
+            }
+          })();
+        }
+        if (rwCard && rwBefore && rwAfter) { rwLoad(0); }
+      })();
+
+      /* ============ Pushpin Tear Footer — vanilla port ============
+         The tear maths below is ported 1:1 from pushpin-tear-footer.tsx:
+         mulberry32 rng, shared ridge XS (seed 911), ridgeFloor, makeTear,
+         easeTear / easeInOut, introYs (opening rip from the pin outwards,
+         with per-point lag), morphYs (re-rip), flapOpen, flapPoly,
+         polyD, sheetD and mixHex. Assembly stages mirror the component:
+         s1 chrome fades in, s2 the pin drops and stabs, s3 the sheet
+         rips. The pin lifts / stabs on click and re-rips a new edge
+         (seed + 1); it tilts with the pointer, and flaps lift towards
+         a nearby pointer. Saylient props: seed 23, sheet #FF5F00,
+         paper pale Glacier tint, Asia/Karachi clock. Reduced motion
+         shows the final torn state immediately. */
+      (function () {
+        'use strict';
+        var root = document.getElementById('tpfFooter');
+        if (!root) { return; }
+        var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        /* ---------- tear maths (ported) ---------- */
+        var RIDGE_N = 84;
+        var START = 1.06;
+        var FLAPS = 6;
+        function clamp01(v) { return Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0; }
+        function rng(seed) {
+          var a = (Number.isFinite(seed) ? Math.floor(seed) : 0) >>> 0;
+          return function () {
+            a = (a + 0x6D2B79F5) >>> 0;
+            var t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+        var XS = (function () {
+          var r = rng(911);
+          var out = [];
+          for (var i = 0; i < RIDGE_N; i++) {
+            var u = i / (RIDGE_N - 1);
+            var j = i > 0 && i < RIDGE_N - 1 ? (r() - 0.5) * (0.8 / RIDGE_N) : 0;
+            out.push(-0.02 + u * 1.04 + j);
+          }
+          return out;
+        })();
+        function ridgeFloor(x) {
+          var d = Math.abs(x - 0.5);
+          if (d < 0.13) { return 0.39; }
+          if (d < 0.25) { return 0.43; }
+          return 0.5;
+        }
+        function makeTear(seed, n) {
+          n = n || RIDGE_N;
+          var r = rng(seed);
+          var ph = [r() * 6.283, r() * 6.283, r() * 6.283];
+          var ys = [], rim = [], lag = [], i;
+          for (i = 0; i < n; i++) {
+            var x = XS[Math.min(i, XS.length - 1)];
+            var d = Math.min(1, Math.abs(x - 0.5) * 2);
+            var base = 0.43 + 0.3 * Math.pow(d, 1.35);
+            var wander = (0.022 * Math.sin(x * 7 + ph[0]) + 0.016 * Math.sin(x * 13 + ph[1]) + 0.01 * Math.sin(x * 29 + ph[2])) * (0.45 + 0.55 * d);
+            var spike = r() < 0.16 ? 2.3 : 1;
+            var jag = (r() - 0.5) * 0.022 * spike;
+            ys.push(Math.min(0.8, Math.max(ridgeFloor(x), base + wander + jag)));
+            rim.push(1.2 + r() * 3.6);
+            lag.push(Math.min(0.48, d * 0.4 + 0.04 + 0.03 * Math.sin(x * 23 + ph[1]) + r() * 0.012));
+          }
+          var slots = [0.05, 0.19, 0.33, 0.67, 0.81, 0.95];
+          var up = r() < 0.5 ? [2, 4] : [1, 3];
+          var flaps = slots.map(function (slot, k) {
+            var fx = slot + (r() - 0.5) * 0.05;
+            var span = 3 + Math.floor(r() * 5);
+            var at = Math.max(0, Math.min(n - 1 - span, Math.round(fx * (n - 1))));
+            var dir = up.indexOf(k) !== -1 ? -1 : 1;
+            var outer = k === 0 || k === slots.length - 1;
+            var len = dir < 0 ? 0.022 + r() * 0.022 : outer ? 0.085 + r() * 0.04 : 0.045 + r() * 0.05;
+            return { at: at, span: span, len: len, skew: (r() - 0.5) * 1.1, dir: dir, jag: [r() - 0.5, r() - 0.5, r() - 0.5, r() - 0.5] };
+          });
+          return { ys: ys, rim: rim, lag: lag, flaps: flaps };
+        }
+        function easeTear(t) {
+          var x = clamp01(t);
+          if (x === 0 || x === 1) { return x; }
+          var c1 = 0.9;
+          return 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        }
+        function easeInOut(t) {
+          var x = clamp01(t);
+          return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+        }
+        function introYs(tear, t) {
+          return tear.ys.map(function (y, i) { return START + (y - START) * easeTear((t - tear.lag[i]) / 0.5); });
+        }
+        function morphYs(from, to, t) {
+          return to.ys.map(function (y, i) {
+            var a = from[i] != null ? from[i] : y;
+            return a + (y - a) * easeInOut((t - to.lag[i] * 0.6) / 0.6);
+          });
+        }
+        function flapOpen(tear, f, t) {
+          return easeTear((t - tear.lag[f.at] - 0.18) / 0.32);
+        }
+        function flapPoly(ys, f, W, H, open) {
+          var b = Math.min(ys.length - 1, f.at + f.span);
+          var top = [], k;
+          for (k = f.at; k <= b; k++) { top.push([XS[k] * W, ys[k] * H]); }
+          var A = top[0], B = top[top.length - 1];
+          var mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+          var L = f.len * H * Math.max(0, open);
+          var tip = [mx + f.skew * L, my + f.dir * L];
+          function side(P, Q, j0, j1) {
+            var dx = Q[0] - P[0], dy = Q[1] - P[1];
+            var len = Math.hypot(dx, dy) || 1;
+            var nx = -dy / len, ny = dx / len;
+            return [
+              [P[0] + dx / 3 + nx * j0 * 0.22 * L, P[1] + dy / 3 + ny * j0 * 0.22 * L],
+              [P[0] + (dx * 2) / 3 + nx * j1 * 0.22 * L, P[1] + (dy * 2) / 3 + ny * j1 * 0.22 * L]
+            ];
+          }
+          return top.concat(side(B, tip, f.jag[0], f.jag[1]), [tip], side(tip, A, f.jag[2], f.jag[3]));
+        }
+        function n1(v) { return Math.round(v * 10) / 10; }
+        function polyD(pts) {
+          return pts.length ? 'M' + pts.map(function (p) { return n1(p[0]) + ' ' + n1(p[1]); }).join('L') + 'Z' : '';
+        }
+        function sheetD(ys, W, H, off) {
+          var d = 'M-20 -20L' + (W + 20) + ' -20', i;
+          for (i = ys.length - 1; i >= 0; i--) { d += 'L' + n1(XS[i] * W) + ' ' + n1(ys[i] * H - (off ? off[i] : 0)); }
+          return d + 'Z';
+        }
+        function mixHex(a, b, t) {
+          function p(h) {
+            var s = h.replace('#', '');
+            var f = s.length === 3 ? s.split('').map(function (c) { return c + c; }).join('') : s.padEnd(6, '0').slice(0, 6);
+            return [0, 2, 4].map(function (i) { return parseInt(f.slice(i, i + 2), 16) || 0; });
+          }
+          var x = p(a), y = p(b), k = clamp01(t);
+          return '#' + x.map(function (v, i) { return Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0'); }).join('');
+        }
+
+        /* ---------- elements ---------- */
+        var svg = document.getElementById('tpfStage');
+        var sheetPath = document.getElementById('tpfs');
+        var rimPath = document.getElementById('tpfRim');
+        var flapsG = document.getElementById('tpfFlapsG');
+        var pinBtn = document.getElementById('tpfPin');
+        var timers = [];
+        function later(fn, ms) { timers.push(window.setTimeout(fn, ms)); }
+
+        /* flap paths + gradients (current tear + previous tear while morphing) */
+        var flapEls = [], gradEls = [];
+        (function buildFlaps() {
+          var NS = 'http://www.w3.org/2000/svg';
+          for (var k = 0; k < FLAPS * 2; k++) {
+            var path = document.createElementNS(NS, 'path');
+            path.setAttribute('fill', 'url(#tpffg' + k + ')');
+            flapsG.appendChild(path);
+            flapEls.push(path);
+            gradEls.push(document.getElementById('tpffg' + k));
+          }
+        })();
+
+        /* grain tile, once (canvas, seeded rng 42 — as the component) */
+        (function grain() {
+          try {
+            var c = document.createElement('canvas');
+            c.width = c.height = 160;
+            var g = c.getContext('2d');
+            if (!g) { return; }
+            var img = g.createImageData(160, 160);
+            var r = rng(42);
+            for (var i = 0; i < img.data.length; i += 4) {
+              var v = r() < 0.5 ? 0 : 255;
+              img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+              img.data[i + 3] = Math.floor(r() * 46);
+            }
+            g.putImageData(img, 0, 0);
+            var url = c.toDataURL();
+            var image = document.getElementById('tpfGrainImg');
+            if (image) { image.setAttribute('href', url); }
+            var gp = document.getElementById('tpfGrainPaper');
+            var gs = document.getElementById('tpfGrainSheet');
+            if (gp) { gp.style.display = ''; }
+            if (gs) { gs.style.display = ''; }
+          } catch (e) {}
+        })();
+
+        /* ---------- state + frame loop ---------- */
+        var s = {
+          W: 0, H: 0,
+          tear: makeTear(23),
+          prev: null,
+          from: [],
+          ys: [],
+          mode: 'wait',
+          t0: 0, dur: 1, raf: 0,
+          px: -1e4, py: -1e4,
+          lift: [0, 0, 0, 0, 0, 0],
+          busy: false,
+          seed: 23
+        };
+        function frame(now) {
+          s.raf = 0;
+          var W = s.W, H = s.H, tear = s.tear;
+          if (!W || !H) { return; }
+          var busy = false, ys, k;
+          var open = [1, 1, 1, 1, 1, 1];
+          var openOld = [0, 0, 0, 0, 0, 0];
+          if (s.mode === 'wait') {
+            ys = tear.ys.map(function () { return START; });
+            open = [0, 0, 0, 0, 0, 0];
+          } else if (s.mode === 'intro') {
+            var p1 = (now - s.t0) / s.dur;
+            ys = introYs(tear, Math.min(1, p1));
+            tear.flaps.forEach(function (f, idx) { open[idx] = flapOpen(tear, f, Math.min(1, p1)); });
+            if (p1 >= 1) { s.mode = 'rest'; } else { busy = true; }
+          } else if (s.mode === 'morph') {
+            var p2 = (now - s.t0) / s.dur;
+            ys = morphYs(s.from, tear, Math.min(1, p2));
+            open = open.map(function () { return easeTear((p2 - 0.5) / 0.5); });
+            openOld = openOld.map(function () { return 1 - easeInOut(p2 / 0.35); });
+            if (p2 >= 1) { s.mode = 'rest'; } else { busy = true; }
+          } else {
+            ys = tear.ys;
+          }
+          s.ys = ys;
+          tear.flaps.forEach(function (f, idx) {
+            var b = Math.min(ys.length - 1, f.at + f.span);
+            var mx = ((XS[f.at] + XS[b]) / 2) * W;
+            var my = ((ys[f.at] + ys[b]) / 2) * H;
+            var target = reduced ? 0 : clamp01(1 - Math.hypot(s.px - mx, s.py - my) / (0.2 * Math.max(W, 520)));
+            s.lift[idx] += (target - s.lift[idx]) * 0.14;
+            if (Math.abs(target - s.lift[idx]) > 0.003) { busy = true; }
+            open[idx] *= 1 + 0.32 * s.lift[idx];
+          });
+          if (sheetPath) { sheetPath.setAttribute('d', sheetD(ys, W, H, tear.rim)); }
+          if (rimPath) { rimPath.setAttribute('d', sheetD(ys, W, H)); }
+          function draw(idx, f, o) {
+            var el = flapEls[idx], g = gradEls[idx];
+            if (!el || !g) { return; }
+            if (!f || o < 0.01) { el.setAttribute('d', ''); return; }
+            var pts = flapPoly(ys, f, W, H, o);
+            el.setAttribute('d', polyD(pts));
+            var b = Math.min(ys.length - 1, f.at + f.span);
+            var tip = pts[f.span + 3];
+            g.setAttribute('x1', String(((XS[f.at] + XS[b]) / 2) * W));
+            g.setAttribute('y1', String(((ys[f.at] + ys[b]) / 2) * H));
+            g.setAttribute('x2', String(tip[0]));
+            g.setAttribute('y2', String(tip[1]));
+          }
+          for (k = 0; k < FLAPS; k++) {
+            draw(k, tear.flaps[k], open[k]);
+            draw(FLAPS + k, s.prev ? s.prev.flaps[k] : null, openOld[k]);
+          }
+          if (busy) { s.raf = requestAnimationFrame(frame); }
+        }
+        function kick() {
+          if (!s.raf && typeof requestAnimationFrame !== 'undefined') { s.raf = requestAnimationFrame(frame); }
+        }
+
+        /* size */
+        if ('ResizeObserver' in window) {
+          var ro = new ResizeObserver(function () {
+            s.W = root.clientWidth;
+            s.H = root.clientHeight;
+            if (svg) {
+              svg.setAttribute('width', String(s.W));
+              svg.setAttribute('height', String(s.H));
+              svg.setAttribute('viewBox', '0 0 ' + s.W + ' ' + s.H);
+            }
+            kick();
+          });
+          ro.observe(root);
+        } else {
+          s.W = root.clientWidth; s.H = root.clientHeight; kick();
+        }
+
+        /* ---------- assembly: chrome, pin drop + stab, rip ---------- */
+        var stage = 0;
+        function startAssembly() {
+          if (stage > 0) { return; }
+          if (reduced) {
+            stage = 3;
+            root.classList.add('s1', 's2', 's3');
+            s.mode = 'rest';
+            kick();
+            return;
+          }
+          stage = 1;
+          root.classList.add('s1');
+          later(function () { stage = 2; root.classList.add('s2'); }, 640);
+          later(function () {
+            root.classList.add('is-hit');
+            stage = 3;
+            root.classList.add('s3');
+            s.mode = 'intro';
+            s.t0 = performance.now();
+            s.dur = 1550;
+            kick();
+          }, 1140);
+          later(function () { root.classList.remove('is-hit'); }, 1480);
+        }
+        if ('IntersectionObserver' in window) {
+          var io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (en) { if (en.isIntersecting) { startAssembly(); io.disconnect(); } });
+          }, { threshold: 0.22 });
+          io.observe(root);
+        } else {
+          startAssembly();
+        }
+
+        /* ---------- pointer: pin tilt + flap lift ---------- */
+        root.addEventListener('pointermove', function (e) {
+          if (reduced) { return; }
+          var r = root.getBoundingClientRect();
+          s.px = e.clientX - r.left;
+          s.py = e.clientY - r.top;
+          var tilt = Math.max(-9, Math.min(9, (s.px / r.width - 0.5) * 18));
+          if (pinBtn) { pinBtn.style.setProperty('--tilt', tilt.toFixed(2) + 'deg'); }
+          kick();
+        });
+        root.addEventListener('pointerleave', function () {
+          s.px = s.py = -1e4;
+          if (pinBtn) { pinBtn.style.setProperty('--tilt', '0deg'); }
+          kick();
+        });
+
+        /* ---------- re-pin: lift, swap tear, morph, stab ----------
+           Interruptible: a click mid-lift or mid-morph cancels the
+           pending pin timers and starts the new rip from the tear's
+           current frame (s.ys), so the sheet settles from wherever
+           it is instead of ignoring the click or jumping. */
+        function repin() {
+          if (stage < 3) { return; }
+          if (s.busy) {
+            timers.forEach(function (id) { window.clearTimeout(id); });
+            timers = [];
+            if (pinBtn) { pinBtn.setAttribute('data-pin', 'idle'); }
+            s.busy = false;
+          }
+          var next = s.seed + 1;
+          function swap() {
+            s.seed = next;
+            s.prev = s.tear;
+            s.from = s.ys.length ? s.ys : s.tear.ys;
+            s.tear = makeTear(next);
+          }
+          if (reduced) {
+            swap();
+            s.prev = null;
+            s.mode = 'rest';
+            kick();
+            return;
+          }
+          s.busy = true;
+          if (pinBtn) { pinBtn.setAttribute('data-pin', 'lift'); }
+          later(function () {
+            swap();
+            s.mode = 'morph';
+            s.t0 = performance.now();
+            s.dur = 1150;
+            kick();
+          }, 300);
+          later(function () { if (pinBtn) { pinBtn.setAttribute('data-pin', 'stab'); } }, 1280);
+          later(function () {
+            if (pinBtn) { pinBtn.setAttribute('data-pin', 'idle'); }
+            s.busy = false;
+          }, 1720);
+        }
+        if (pinBtn) { pinBtn.addEventListener('click', repin); }
+
+        /* ---------- back to top ---------- */
+        var topBtn = document.getElementById('tpfTop');
+        if (topBtn) {
+          topBtn.addEventListener('click', function () {
+            window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+          });
+        }
+
+        /* ---------- live clock — Asia/Karachi, PKT, blinking colon ---------- */
+        (function clock() {
+          var el = document.getElementById('tpfClock');
+          if (!el) { return; }
+          var f;
+          try {
+            f = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Karachi' });
+          } catch (e) {
+            f = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+          }
+          function tick() {
+            var parts = f.format(new Date()).split(':');
+            el.innerHTML = 'PKT ' + (parts[0] || '--') + '<i aria-hidden="true">:</i>' + (parts[1] || '--');
+          }
+          tick();
+          window.setInterval(tick, 10000);
+        })();
+
+        /* Footer links with data-goto land on a section inside the
+           view the main router just opened (Extension -> the extension
+           section of the Features view). */
+        document.addEventListener('click', function (e) {
+          var g = e.target.closest ? e.target.closest('[data-goto]') : null;
+          if (!g || !root.contains(g)) { return; }
+          var target = document.getElementById(g.getAttribute('data-goto'));
+          if (!target) { return; }
+          setTimeout(function () {
+            target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+          }, 90);
+        });
       })();
