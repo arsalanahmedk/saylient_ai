@@ -20,7 +20,7 @@
         }
 
         /* ============ Router ============ */
-        var VIEWS = ['home', 'features', 'theory', 'about', 'login'];
+        var VIEWS = ['home', 'features', 'theory', 'about', 'dashboard', 'login'];
 
         /* Per-view entrance: when a non-home view opens, its headings,
            cards, panels and text rise in with a staggered fade — the
@@ -28,7 +28,7 @@
            re-applied on every switch, so the animation replays each
            time the page is opened. Home keeps its own hero entrance
            and scroll reveals. Skipped entirely for reduced motion. */
-        var ENTER_SEL = '.page-head, .section-head, .feat, .panel, .step, .faq, .stat, .cta-band, .demo, .chip-row, .login-left, .login-right';
+        var ENTER_SEL = '.page-head, .section-head, .feat, .panel, .step, .faq, .stat, .cta-band, .demo, .chip-row, .login-left, .login-right, .dash-head, .dash-subrow, .dash-kpi, .dash-chart-card, .dash-table-card';
         /* Entrance stagger is weighted by importance, not a uniform
            metronome: the page head lands first, then cards in
            reading order with uneven gaps, and the total delay is
@@ -222,16 +222,21 @@
         }
         initReveals();
 
-        /* ============ Demo (unchanged behaviour) ============ */
+        /* ============ Demo — chat composer ============
+           Enter (or the send arrow) sends the draft up into the
+           thread and the polished reply comes back as an assistant
+           message with its own Copy button. Shift+Enter adds a
+           line. Tone chips inside the composer pick the tone for
+           the next send. Same built-in demo logic and reply text
+           as before — no backend, nothing leaves the browser. */
         var draft = document.getElementById('draft');
         var charCount = document.getElementById('charCount');
-        var polishBtn = document.getElementById('polishBtn');
-        var outputText = document.getElementById('outputText');
-        var copyBtn = document.getElementById('copyBtn');
-        var copyNote = document.getElementById('copyNote');
-        var toneBtns = Array.prototype.slice.call(document.querySelectorAll('.tone'));
+        var sendBtn = document.getElementById('sendBtn');
+        var chatThread = document.getElementById('chatThread');
+        var chatEmpty = document.getElementById('chatEmpty');
+        var toneBtns = Array.prototype.slice.call(document.querySelectorAll('.tone[data-tone]'));
         var currentTone = 'professional';
-        var polished = '';
+        var busy = false;
 
         var SAMPLE_KEY = 'invoice #1048';
         var OUTS = {
@@ -241,23 +246,29 @@
           short: "Hi — quick reminder that invoice #1048 is still unpaid after two weeks. Please pay when you can. Thank you!"
         };
         var SAMPLE = OUTS;
+        var TONE_LABELS = { professional: 'Professional', friendly: 'Friendly', firm: 'Firm', short: 'Short' };
 
-        function updateCount() { charCount.textContent = draft.value.length + ' / 2,000'; }
-        draft.addEventListener('input', function () {
-          updateCount();
-          polished = '';
-          copyBtn.disabled = true;
-          copyNote.classList.remove('show');
-          outputText.classList.add('placeholder');
-          outputText.textContent = 'Your polished reply will appear here.';
-        });
-        updateCount();
+        function updateComposer() {
+          charCount.textContent = draft.value.length + ' / 2,000';
+          sendBtn.disabled = busy || !draft.value.trim();
+          draft.style.height = 'auto';
+          draft.style.height = Math.min(draft.scrollHeight, 160) + 'px';
+        }
+        draft.addEventListener('input', updateComposer);
+        draft.addEventListener('focus', updateComposer);
+        window.addEventListener('resize', updateComposer);
+        /* If the page opened on another view, the composer was
+           hidden when first measured — re-measure when it shows. */
+        if ('IntersectionObserver' in window) {
+          new IntersectionObserver(function (entries) {
+            if (entries[0].isIntersecting) { updateComposer(); }
+          }).observe(draft);
+        }
 
         toneBtns.forEach(function (btn) {
           btn.addEventListener('click', function () {
             currentTone = btn.getAttribute('data-tone');
             toneBtns.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
-            if (polished) { runPolish(); }
           });
         });
 
@@ -279,37 +290,28 @@
           if (tone === 'short') { return body; }
           return 'Hello, ' + body.charAt(0).toLowerCase() + body.slice(1) + ' Thank you.';
         }
-        function runPolish() {
-          var text = draft.value.trim();
-          if (!text) {
-            outputText.classList.add('placeholder');
-            outputText.textContent = 'Write a draft first, then polish it.';
-            copyBtn.disabled = true;
-            return;
-          }
-          polished = text.toLowerCase().indexOf(SAMPLE_KEY) !== -1 ? SAMPLE[currentTone] : genericRewrite(text, currentTone);
-          outputText.classList.remove('placeholder');
-          outputText.textContent = polished;
-          copyBtn.disabled = false;
+
+        function scrollThread() {
+          chatThread.scrollTop = chatThread.scrollHeight;
         }
-        polishBtn.addEventListener('click', function () {
-          polishBtn.textContent = 'Polishing…';
-          polishBtn.disabled = true;
-          setTimeout(function () {
-            runPolish();
-            polishBtn.textContent = 'Polish my reply';
-            polishBtn.disabled = false;
-          }, 450);
-        });
-        copyBtn.addEventListener('click', function () {
-          if (!polished) { return; }
+        function appendUser(text) {
+          var row = document.createElement('div');
+          row.className = 'msg msg-user';
+          var bubble = document.createElement('div');
+          bubble.className = 'msg-bubble';
+          bubble.textContent = text;
+          row.appendChild(bubble);
+          chatThread.appendChild(row);
+          scrollThread();
+        }
+        function copyReply(text, note) {
           function done() {
-            copyNote.classList.add('show');
-            setTimeout(function () { copyNote.classList.remove('show'); }, 2200);
+            note.classList.add('show');
+            setTimeout(function () { note.classList.remove('show'); }, 2200);
           }
           function fallback() {
             var ta = document.createElement('textarea');
-            ta.value = polished;
+            ta.value = text;
             ta.style.position = 'fixed'; ta.style.opacity = '0';
             document.body.appendChild(ta);
             ta.select();
@@ -318,9 +320,88 @@
             done();
           }
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(polished).then(done, fallback);
+            navigator.clipboard.writeText(text).then(done, fallback);
           } else { fallback(); }
+        }
+        function appendAssistant(text, tone) {
+          var row = document.createElement('div');
+          row.className = 'msg msg-assistant';
+          var avatar = document.createElement('span');
+          avatar.className = 'msg-avatar';
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.textContent = 'S';
+          var body = document.createElement('div');
+          body.className = 'msg-body';
+          var meta = document.createElement('span');
+          meta.className = 'msg-meta';
+          meta.textContent = 'Polished · ' + TONE_LABELS[tone];
+          var msgText = document.createElement('p');
+          msgText.className = 'msg-text';
+          msgText.textContent = text;
+          var actions = document.createElement('div');
+          actions.className = 'msg-actions';
+          var copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'copy-btn';
+          copyBtn.textContent = 'Copy reply';
+          var note = document.createElement('span');
+          note.className = 'copy-note';
+          note.textContent = 'Copied — paste it anywhere.';
+          copyBtn.addEventListener('click', function () { copyReply(text, note); });
+          actions.appendChild(copyBtn);
+          actions.appendChild(note);
+          body.appendChild(meta);
+          body.appendChild(msgText);
+          body.appendChild(actions);
+          row.appendChild(avatar);
+          row.appendChild(body);
+          chatThread.appendChild(row);
+          scrollThread();
+        }
+        function appendTyping() {
+          var row = document.createElement('div');
+          row.className = 'msg msg-assistant';
+          var avatar = document.createElement('span');
+          avatar.className = 'msg-avatar';
+          avatar.setAttribute('aria-hidden', 'true');
+          avatar.textContent = 'S';
+          var typing = document.createElement('span');
+          typing.className = 'msg-typing';
+          typing.textContent = 'Polishing…';
+          row.appendChild(avatar);
+          row.appendChild(typing);
+          chatThread.appendChild(row);
+          scrollThread();
+          return row;
+        }
+        function submitDraft() {
+          if (busy) { return; }
+          var text = draft.value.trim();
+          if (!text) { draft.focus(); return; }
+          var tone = currentTone;
+          if (chatEmpty && chatEmpty.parentNode) { chatEmpty.parentNode.removeChild(chatEmpty); }
+          appendUser(text);
+          draft.value = '';
+          busy = true;
+          updateComposer();
+          var typing = appendTyping();
+          setTimeout(function () {
+            if (typing.parentNode) { typing.parentNode.removeChild(typing); }
+            var polished = text.toLowerCase().indexOf(SAMPLE_KEY) !== -1 ? SAMPLE[tone] : genericRewrite(text, tone);
+            appendAssistant(polished, tone);
+            busy = false;
+            updateComposer();
+            if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) { draft.focus(); }
+          }, 350);
+        }
+        draft.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            submitDraft();
+          }
         });
+        sendBtn.addEventListener('click', submitDraft);
+        updateComposer();
 
         /* ============ Theme toggle (dark / light) ============
            The head script has already set data-theme from the saved
@@ -633,11 +714,18 @@
            With reduced motion, both the orbit and the typing pause:
            the first example is shown in full, statically. */
         var ORBIT_ICONS = {
-          chat: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>',
-          sparkle: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
-          check: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
-          pen: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
-          shield: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>'
+          chat: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>',
+          sparkle: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+          check: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+          pen: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+          shield: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="m9 11.5 2 2 4-4"/></svg>'
+        };
+        var PLATFORM_ICONS = {
+          gmail: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>',
+          linkedin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10.5V18"/><path d="M6.5 6.5h.01"/><path d="M11 18v-7.5"/><path d="M11 14c0-1.9 1.3-3.5 3.2-3.5S17.5 12.1 17.5 14v4"/></svg>',
+          upwork: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 4.5V12a5.5 5.5 0 0 0 11 0V4.5"/><path d="M19 12.5v-7"/><path d="m16.3 7.7 2.7-2.7 2.7 2.7"/></svg>',
+          fiverr: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5h-1.7a2.3 2.3 0 0 0-2.3 2.3v14.7"/><path d="M8 10h5.5"/><path d="M18 10.5v10"/><path d="M18 6h.01"/></svg>',
+          whatsapp: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.5l4.3-1.1A8.5 8.5 0 1 0 12 3.5z"/><path d="M9.1 8.4c-.2 3.4 2.6 6.2 6 6l.6-2-2.6-1.1-1 1a5.8 5.8 0 0 1-2.4-2.4l1-1-1.1-2.6z"/></svg>'
         };
         var ORBIT = [
           /* inner ring — tone pills */
@@ -665,7 +753,7 @@
             var delay = (-(startA / 360) * 20).toFixed(2) + 's';
             var cls = 'orbit-chip' + (c.type === 'tone' ? ' tone' : '') + (c.type === 'icon' ? ' icon' : '');
             var inner = c.type === 'icon' ? ORBIT_ICONS[c.icon]
-              : (c.type === 'platform' ? '<span class="dot" aria-hidden="true"></span>' + c.label : c.label);
+              : (c.type === 'platform' ? (PLATFORM_ICONS[c.key] || '') + c.label : c.label);
             var data = '';
             if (c.key) { data += ' data-platform="' + c.key + '"'; }
             if (c.toneKey) { data += ' data-tone-chip="' + c.toneKey + '"'; }
