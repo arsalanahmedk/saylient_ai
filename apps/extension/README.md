@@ -1,160 +1,215 @@
-# SaylientAI browser extension (Phase 5)
+# SaylientAI browser extension
 
-Chrome / Edge extension, Manifest V3. Opens a side panel that reads the
-conversation on the current page **only while the panel is open**,
-suggests polite replies automatically, and never sends or inserts
-anything on its own.
+Chrome extension, Manifest V3, vanilla JavaScript, no build step.
+Two modes in one side panel:
 
-## Locked decisions (do not re-litigate)
+- **Chat mode** — reads the conversation on the current page **only
+  while the panel is open**, suggests polite replies automatically,
+  and never sends or inserts anything on its own.
+- **Call Analyzer mode** — during a live client call, shows a live
+  transcript and a real-time "Say this" reply suggestion for each
+  completed sentence. You always say the words yourself.
 
-1. **No sign-in.** The extension works without an account. No
-   `chrome.identity`, no tokens, no fake accounts, and no
-   `Authorization` header is ever sent. If the API ever returns 401
-   (not expected with the current API), the panel shows a generic
-   "sign-in is not available in this build" state — never a fake
-   login button.
-2. **Vanilla JavaScript, no build step.** No npm dependencies, no
-   bundler, no remote code, no `eval`. This is a deliberate deviation
-   from the Vite/React plan in the FYP document: zero-build keeps the
-   package directly loadable, CSP-clean and verifiable.
-3. **Minimal permissions: `sidePanel` + `storage` only.** Host
-   permissions cover API origins only (`http://localhost:8000/*`,
-   `http://127.0.0.1:8000/*`, `https://api.saylient.example/*`). No
-   `<all_urls>`, no `identity`, `scripting`, `activeTab`, `tabs` or
-   `cookies`.
-4. **Listener-only content script.** The content script registers
-   listeners at load and does nothing else. It reads the DOM only
-   after an explicit `saylient-extract` message from the open panel,
-   and starts its `MutationObserver` only after `saylient-activate`.
-   The panel connects a `chrome.runtime` port on load and disconnects
-   on unload; the content script disconnects its observer when the
-   port disconnects. Panel closed = zero extraction, zero API calls.
-5. **Auto-analyze.** Opening the panel is the trigger: it extracts,
-   calls `POST /v1/analyze` then `POST /v1/suggest`, with no Analyze
-   click. While open, new messages re-analyze automatically
-   (debounced 800 ms, only if the normalized text changed, at most
-   one API round per 3 seconds). If you edit the textarea, auto
-   re-analysis never overwrites your edit — a "New messages
-   detected — Re-analyze" button appears instead.
-6. **Never auto-send, never auto-insert.** Copy needs a click. Insert
-   needs two clicks (the first arms the button for 5 seconds) and
-   only writes text into the compose box. Nothing ever presses Enter,
-   clicks Send, or submits anything.
-7. **Redaction before sending.** Emails, phone numbers, card numbers,
-   IBANs and Pakistani CNICs are masked in the browser before
-   anything is sent. The textarea shows the redacted text — what is
-   sent is what is shown — with the note "This text was sent to
-   SaylientAI automatically".
-8. **Honest failures.** No mock or demo suggestions anywhere. Offline
-   / unreachable API, 429, 503, validation errors and empty
-   extraction each get their own honest state with a Retry where it
-   makes sense. 429 also auto-pauses auto-analyze.
-9. **Feedback is local only.** Thumbs up/down (plus an optional
-   reason) is stored only in `chrome.storage.local`, keyed by
-   `suggestion_id`, and labelled "stored only in this browser". The
-   `/feedback` endpoint does not exist in this API build, so the
-   extension never fakes a feedback POST.
+The panel is **locked behind a login gate**. Read the honest status
+below before anything else.
 
-## Features
+## Honest status (27 Dec 2026)
 
-- Side panel via toolbar click or `Ctrl+Shift+S` (`Cmd+Shift+S` on Mac).
+- **Login gate exists; sign-in does not work yet.** No OAuth client
+  IDs and no auth backend exist. `lib/auth-config.js` holds
+  clearly-marked empty placeholders, and every provider button /
+  email form shows "Not configured yet" instead of faking a login.
+  Planned backend: AWS Amplify + Cognito (needs the owner's AWS
+  account; nothing created or deployed). See `docs/SECURITY.md`.
+- **Microphone transcription works with no key** (Chrome's built-in
+  speech service). **Client tab transcription needs a
+  speech-to-text endpoint + key** configured in Settings; without
+  one, the UI says so and never fakes the client's words.
+- Call suggestions come from a **local rule engine**
+  (`lib/call-engine.js`) — no backend, no network, no AI API. It is
+  a baseline, not a trained model.
+- The Chat mode production API origin
+  `https://api.saylient.example/*` is still a placeholder.
+
+## Login gate
+
+- First screen shown; Chat and Call modes stay hidden and locked
+  until sign-in. While locked, no page text is read or analysed and
+  call listening cannot start.
+- Provider buttons: **Google, LinkedIn, Microsoft, Apple,
+  Facebook** — OAuth 2.0 authorization-code flow with PKCE via
+  `chrome.identity.launchWebAuthFlow`, public client IDs from
+  `lib/auth-config.js`, code exchange on the backend (client secrets
+  never live in the extension).
+- **Email + password** form (sign in / create account), an **email
+  verification code** step, and a **two-step authentication (TOTP)**
+  step, wired to configurable backend endpoints (`/auth/login`,
+  `/auth/register`, `/auth/verify-email`, `/auth/totp`,
+  `/auth/oauth/exchange`, `/auth/logout`).
+- Session: only a session token is stored, in
+  `chrome.storage.session` (cleared when the browser closes).
+  **Passwords are never stored** and the field is cleared after
+  submit. Sign out lives in Settings → Account and re-locks the
+  panel immediately (also stopping any live listening).
+- Full design — TLS, Argon2id/bcrypt hashing, encoding vs
+  encryption, public vs private keys, disposable-email rejection,
+  social-verification limits, 2FA — is in
+  [`docs/SECURITY.md`](docs/SECURITY.md).
+
+## Chat mode
+
+- Side panel via toolbar click or `Ctrl+Shift+S` (`Cmd+Shift+S` on
+  Mac). Animated Chat / Call mode switch; last mode remembered
+  (listening never auto-starts).
 - Auto-extract in priority order: (1) your text selection, (2) the
-  last 8 messages in known chat containers, (3) visible main text.
-  Capped at 2000 characters, tail wins, marked `… (truncated)`.
-- Tone chips: polite / friendly / firm / formal (the API's exact
-  enum; default polite). The selected tone is sent for the next
-  request; the 3 returned reply cards are rendered exactly as
-  returned, labelled by their tone.
-- Optional goal input (max 300 chars, free text, sent as `goal`).
-  `context` / `directness` are not sent — backend defaults apply.
-- Score (integer 0–100), scenario, strategy, explanation, and a
-  small "engine: rule-based / LLM" honesty line from the API's
-  `source` / `llm_status` fields.
-- Per-card Copy, two-step Insert, Regenerate (re-calls `/v1/suggest`
-  only), Feedback (local only), Clear, "Pause auto-analyze" toggle
-  (kept in `chrome.storage.session` only, default unpaused), and a
-  Re-analyze button that is always available.
-- Dark / light toggle (Neumorphism, approved 60/30/10 palette from
-  Phase 4: Polar White `#F1F3F4`, Glacier Blue `#9CBDE0`, Storm Grey
-  `#5A6268` / Matte Black `#1C1D20`, Safety Orange `#FF5F00` touches
-  only; dark mode Ink Navy `#171C28` + Pearl White `#F2F4F6`).
-  Semantic HTML, labelled controls, visible focus, keyboard-only
-  operation, Escape closes the Settings section, `prefers-reduced-motion`
-  respected. All page-derived and API text is rendered with
-  `textContent`, never `innerHTML`.
-- Settings section: configurable API base URL (default
-  `http://localhost:8000`, stored in `chrome.storage.local`). The
-  service worker enforces a 20 s fetch timeout with one retry on a
-  network timeout only — never on 429.
-- Icons are generated by `tools/make_icons.py` (stdlib-only Python,
-  no external assets).
+  last messages in known chat containers, (3) visible main text.
+  Capped at 2000 characters.
+- Auto-analyze on open (`POST /v1/analyze` then `POST /v1/suggest`),
+  auto re-analyze on new messages while open and unlocked
+  (debounced, text-changed only, one round per 3 s). Editing the
+  textarea is never overwritten; a "New messages detected" button
+  appears instead. Pause toggle in `chrome.storage.session`.
+- Tone chips polite / friendly / firm / formal; 3 reply cards with
+  Copy, two-step Insert (first click arms for 5 s, second writes
+  into the compose box only), Regenerate, local-only feedback.
+- Redaction before sending: emails, phone numbers, card numbers,
+  IBANs and Pakistani CNICs are masked in the browser; the textarea
+  shows exactly what is sent.
+- Honest error states (offline, 401, 429 with auto-pause, 503,
+  validation, empty extraction). No mock suggestions anywhere.
+- Per-site extractors: Gmail, LinkedIn, Upwork, Fiverr, WhatsApp
+  Web. Generic fallback (selection → visible text): Instagram,
+  Messenger, Telegram, Snapchat, TikTok, Discord, X, Slack, Teams.
+  Password/payment/hidden fields are never read.
 
-## Platforms
+## Call Analyzer mode
 
-Per-site extractors (message containers + compose box) exist for the
-5 spec platforms only:
+Consent first: the panel tells you to inform the other party that a
+live assistant is in use. Audio is never stored by SaylientAI.
 
-| Platform | Support |
+### Your microphone (works now, no key)
+
+- Web Speech API (`webkitSpeechRecognition`), continuous, with
+  interim words shown live as you speak and auto-restart when
+  Chrome pauses recognition.
+- Language selector: English (US/UK), Urdu, Hindi, Arabic
+  (Saudi/UAE), Spanish, French, German, Turkish. Default English.
+- Recording indicator with pulse animation, session timer, and a
+  live microphone level meter (WebAudio `AnalyserNode`).
+- Permission-denied, no-microphone and unsupported-browser states
+  each get a clear message.
+- Honest limit: Chrome's speech service sends mic audio to Google
+  to become text (it is not on-device). The transcript is then
+  processed locally. Accuracy depends on your mic, noise, accent
+  and connection. Chrome only.
+
+### Client tab audio (needs speech-to-text setup)
+
+- `chrome.tabCapture` + an offscreen document capture the call tab
+  (Google Meet, Zoom web, WhatsApp Web), play it back so you still
+  hear the call, and show a level meter.
+- Turning that audio into text needs an endpoint you configure in
+  Settings (HTTPS enforced; http only for localhost development).
+  Contract: the extension POSTs short (~6 s) WebM/Opus clips as
+  multipart form data — field `audio`, plus `language` — with an
+  optional `Authorization: Bearer <key>` header, and expects JSON
+  `{"text": "…"}` (or `{"transcript": "…"}`).
+- With no endpoint configured, Start shows exactly that and nothing
+  is captured. **No transcript is ever faked.**
+- Capture stops when you press Stop, switch mode, sign out, or
+  close the panel (panel-lifetime port to the service worker).
+
+### Real-time suggestions
+
+- Every completed sentence (yours or the client's) is PII-redacted
+  and run through the local engine instantly — the suggestion is
+  the priority even when transcription is imperfect.
+- Scenarios: late payment, deadline pressure, scope creep, revision
+  limit, low budget offer, client back after silence, rude/unhappy
+  client, refund demand, boundary crossing, negotiation, thanks and
+  closing — plus an honest general fallback. English and common
+  Roman Urdu phrasings are recognised.
+- Each suggestion shows the scenario, the Brown & Levinson (1987)
+  politeness strategy, one line on why, and a large "Say this"
+  reply in Professional / Friendly / Firm / Short tones, with Copy.
+  Earlier suggestions stay listed below. Replies reuse only facts
+  the client actually said (e.g. an amount); nothing is invented.
+- Nothing is auto-sent or spoken. Ever.
+
+## UI
+
+Saylient identity: Glacier Blue `#9CBDE0`, Glacier-ink `#2E5A85`,
+Safety Orange `#FF5F00`; no gradients, no purple. Inter Tight
+headings, Inter body (system-font fallback). Dark + light mode,
+animated mode switch, card entrances, live pulse, level meter,
+hover states, `prefers-reduced-motion` respected, all dynamic text
+rendered with `textContent` (never `innerHTML`).
+
+## Permissions — each one justified
+
+| Permission | Why |
 |---|---|
-| Gmail (`mail.google.com`) | Per-site |
-| LinkedIn messaging (`linkedin.com`) | Per-site |
-| Upwork messages (`upwork.com`) | Per-site |
-| Fiverr conversations (`fiverr.com`) | Per-site |
-| WhatsApp Web (`web.whatsapp.com`) | Per-site |
-| Instagram, Messenger, Telegram, Snapchat, TikTok, Discord, X, Slack, Teams | Generic fallback only (selection → visible text) |
+| `sidePanel` | The UI lives in Chrome's side panel. |
+| `storage` | Settings, theme, mode, session token, feedback — local only. |
+| `identity` | OAuth sign-in via `launchWebAuthFlow`. |
+| `tabCapture` | Capture the call tab's audio when you press Start in Call mode. |
+| `offscreen` | Offscreen document receiving the tab audio stream (MV3 requirement). |
+| `activeTab` | Temporary per-invocation tab access Chrome requires for tab capture. No standing site access. |
 
-The 9 generic platforms have no per-site selectors and no per-site
-support is claimed for them anywhere. All adapters are best-effort:
-if a site layout changes, extraction falls back gracefully to
-selection / visible text. Password fields, payment fields and hidden
-elements are never read.
+Host permissions: API origins only (localhost dev + placeholder
+production origin). Optional host permissions (`https://*/*`,
+localhost) are requested at runtime, per origin, only when you save
+a speech-to-text endpoint. No `<all_urls>`, no `scripting`, no
+`cookies`.
 
-## Privacy: what is read, sent and stored
+## Privacy summary
 
-- **Read:** conversation text from the current tab, only while the
-  side panel is open on that tab. Nothing is read on page load, in
-  the background, or when the panel is closed.
-- **Sent:** the redacted text (+ tone + optional goal) to the
-  configured API base URL, `POST /v1/analyze` then `POST /v1/suggest`.
-  No account data, no tokens, no page URL is sent. Service-worker
-  logs never contain message text.
-- **Stored:** API base URL (`chrome.storage.local`), theme
-  preference (`chrome.storage.local`), feedback keyed by
-  `suggestion_id` (`chrome.storage.local`), pause state
-  (`chrome.storage.session` only). No history is stored by the
-  extension; no message text is stored.
-- **Not built:** accounts/sign-in, history, templates, usage
-  dashboard, and any server-side feedback — the API in this build
-  has no auth, history or feedback endpoints, and the extension does
-  not pretend otherwise. The production API origin
-  `https://api.saylient.example/*` in the manifest is the placeholder
-  domain from the spec: replace it with the real deployed API origin
-  before any release.
+- **Read:** chat text only while the panel is open and unlocked;
+  call audio only after you press Start.
+- **Sent:** redacted chat text to the configured Chat API; mic audio
+  to Chrome's speech service; client-tab clips only to your
+  configured speech-to-text endpoint; auth requests only to the
+  configured auth backend over HTTPS.
+- **Stored:** settings, theme, mode, feedback
+  (`chrome.storage.local`); session token and pause state
+  (`chrome.storage.session`). No passwords, no audio, no transcript
+  history, no message history.
+- **Never:** auto-send, auto-insert, auto-speak, fake transcripts,
+  fake logins, secret keys in the extension.
 
 ## Install (load unpacked)
 
-1. Open `chrome://extensions`.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose this folder
-   (`apps/extension/`), or unzip `dist/saylient-extension.zip` first
-   and choose the unzipped folder.
-4. Pin SaylientAI, open a conversation page, and press
+1. Open `chrome://extensions`, turn on **Developer mode**.
+2. **Load unpacked** → choose this folder (`apps/extension/`), or
+   unzip the packaged zip first and choose the unzipped folder.
+3. Pin SaylientAI. Open a conversation or call tab and press
    `Ctrl+Shift+S` (or click the toolbar icon).
-5. In the panel's Settings, set the API base URL to your running API
-   (default `http://localhost:8000`; start it from `apps/api/`).
+4. The login gate appears first. Until the auth backend and OAuth
+   client IDs are configured (see `docs/SECURITY.md`), sign-in
+   cannot complete — this is deliberate and honest, not a bug.
+5. After sign-in (once configured): Chat mode needs the API base URL
+   in Settings (default `http://localhost:8000`); Call mode
+   microphone needs nothing; client tab audio needs the
+   speech-to-text endpoint in Settings.
 
 ## Layout
 
 ```
 manifest.json            MV3 manifest (permissions, CSP, shortcut)
-sidepanel.html/.css/.js  Panel UI + logic (Neumorphism, textContent only)
-background.js            Service worker: API relay, config, shortcut
+sidepanel.html/.css      Panel UI (login gate, Chat mode, Call mode)
+sidepanel.js             Chat mode + mode switching
+sidepanel-call.js        Call Analyzer (mic, tab audio, suggestions)
+sidepanel-auth.js        Login gate (OAuth, email, verification, TOTP)
+offscreen.html/.js       Tab-audio capture document
+background.js            Service worker: API relay, config, tab capture
 content/extractor.js     Listener-only content script + Insert
 lib/redact.js            Pure PII redactor (email/phone/card/IBAN/CNIC)
-lib/extract.js           Pure extraction logic (priority, truncation, visibility)
+lib/extract.js           Pure extraction logic
 lib/util.js              Pure debounce / throttle helpers
+lib/call-engine.js       Pure local call suggestion engine (11 scenarios)
+lib/auth-config.js       Auth placeholders — NO real IDs/secrets yet
+docs/SECURITY.md         Security design and honest limits
 icons/                   16/48/128 PNG, generated by tools/make_icons.py
-tools/make_icons.py      Stdlib-only icon generator
 tools/package.py         Builds dist/saylient-extension.zip (exact file list)
 tests/                   Node node:test suite, zero dependencies
 ```
@@ -162,14 +217,10 @@ tests/                   Node node:test suite, zero dependencies
 ## Tests and packaging
 
 ```sh
-node --test tests/                 # redactor, extractor, timing, manifest
-python3 tools/make_icons.py        # regenerate icons (stdlib only)
-python3 tools/package.py           # dist/saylient-extension.zip
+node --test tests/*.test.js   # redactor, extractor, timing, manifest, call engine
+python3 tools/package.py      # dist/saylient-extension.zip
 ```
 
-The manifest test checks JSON validity, the exact permission/host
-lists, the CSP, the absence of `<all_urls>` / `identity`, the
-14-platform content-script matches, and greps the shipped JavaScript
-for `eval`, remote-code and `innerHTML` patterns. Browser loading is
-verified separately by loading the unpacked extension in Chromium —
-it is not claimed here.
+Browser behaviour that needs a real microphone, a real call tab, or
+real OAuth apps cannot be verified in a headless VM and is not
+claimed here; it must be checked in Chrome on a real machine.
