@@ -24,6 +24,7 @@
   var FEEDBACK_KEY = 'saylientFeedback';
   var PAUSED_KEY = 'saylientPaused';
   var THEME_KEY = 'saylientTheme';
+  var MODE_KEY = 'saylientMode';
 
   var redact = (typeof SaylientRedact !== 'undefined') ? SaylientRedact.redactText : function (s) { return s; };
   var extractLib = (typeof SaylientExtract !== 'undefined') ? SaylientExtract : null;
@@ -38,7 +39,8 @@
    'analysisLine', 'scoreValue', 'scenarioValue', 'strategyValue',
    'explanationText', 'engineLine', 'replyCards', 'regenerateBtn',
    'settingsDetails', 'apiBaseInput', 'saveApiBtn', 'apiSavedNote',
-   'themeToggle', 'themeLabel'].forEach(function (id) { els[id] = $(id); });
+   'themeToggle', 'themeLabel', 'modeChatBtn', 'modeCallBtn', 'chatMode',
+   'callMode', 'brandSub'].forEach(function (id) { els[id] = $(id); });
 
   var state = {
     tabId: null,
@@ -53,6 +55,9 @@
     lastAnalyze: null,
     currentSuggestionId: null,
     apiBaseUrl: 'http://localhost:8000',
+    mode: 'chat',
+    locked: true,
+    tabReady: false,
   };
 
   var roundThrottle = utilLib ? utilLib.createThrottle(MIN_ROUND_GAP_MS) : null;
@@ -522,6 +527,16 @@
     : function () { doAutoReextract(); };
 
   function scheduleAutoReanalyze() {
+    if (state.locked) {
+      // Login gate: never read or analyse the page while locked.
+      state.pendingAuto = true;
+      return;
+    }
+    if (state.mode !== 'chat') {
+      // Call mode owns the panel; never fire chat API calls behind it.
+      state.pendingAuto = true;
+      return;
+    }
     if (state.paused || state.dirty) {
       state.pendingAuto = true;
       show(els.newMessagesBtn);
@@ -630,17 +645,69 @@
     });
   }
 
+  function setMode(mode, options) {
+    var next = mode === 'call' ? 'call' : 'chat';
+    var changed = state.mode !== next;
+    state.mode = next;
+    var isCall = next === 'call';
+    els.chatMode.hidden = isCall;
+    els.callMode.hidden = !isCall;
+    els.chatMode.classList.toggle('is-active', !isCall);
+    els.callMode.classList.toggle('is-active', isCall);
+    els.modeChatBtn.classList.toggle('is-active', !isCall);
+    els.modeCallBtn.classList.toggle('is-active', isCall);
+    els.modeChatBtn.setAttribute('aria-selected', String(!isCall));
+    els.modeCallBtn.setAttribute('aria-selected', String(isCall));
+    document.querySelector('.mode-switch').classList.toggle('is-call', isCall);
+    els.brandSub.textContent = isCall ? 'Live call analyzer' : 'Reply suggestions';
+    if (changed) {
+      document.dispatchEvent(new CustomEvent('saylient-mode', { detail: { mode: next } }));
+      if (!isCall && state.pendingAuto && !state.paused && !state.dirty) {
+        state.pendingAuto = false;
+        hide(els.newMessagesBtn);
+        doAutoReextract();
+      }
+    }
+    if (!options || options.persist !== false) {
+      try {
+        var toSet = {};
+        toSet[MODE_KEY] = next;
+        chrome.storage.local.set(toSet);
+      } catch (e) { /* ignore */ }
+    }
+  }
+
+  function restoreMode() {
+    try {
+      chrome.storage.local.get([MODE_KEY], function (stored) {
+        if (stored && stored[MODE_KEY] === 'call') setMode('call', { persist: false });
+      });
+    } catch (e) { /* default chat mode */ }
+  }
+
+  // Small bridge for sidepanel-call.js (and manual testing).
+  window.SaylientPanel = {
+    setMode: setMode,
+    getMode: function () { return state.mode; },
+    getTabId: function () { return state.tabId; },
+  };
+
   function init() {
     updateCharCount();
     initTheme();
     loadSettings();
+    restoreMode();
+
+    els.modeChatBtn.addEventListener('click', function () { setMode('chat'); });
+    els.modeCallBtn.addEventListener('click', function () { setMode('call'); });
 
     if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.runtime) {
-      showError(null, 'Extension APIs are unavailable in this context.');
-      return;
-    }
-
-    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+      // Opened outside the extension (e.g. a plain browser tab): the
+      // UI still works, chat extraction honestly cannot.
+      showEmpty();
+      els.extractionHint.textContent = 'Open SaylientAI from the Chrome toolbar on a conversation page to read it automatically.';
+      setStatus('Extension APIs are unavailable in this context.');
+    } else chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
       var tab = tabs && tabs[0];
       if (!tab || typeof tab.id !== 'number') {
         showEmpty();
@@ -653,8 +720,24 @@
         els.extractionHint.textContent = 'Browser pages cannot be read. Paste text above, or open a conversation page.';
         return;
       }
-      openPort();
-      initialExtractAndAnalyze();
+      state.tabReady = true;
+      if (!state.locked) {
+        openPort();
+        initialExtractAndAnalyze();
+      }
+    });
+
+    document.addEventListener('saylient-unlocked', function () {
+      var wasLocked = state.locked;
+      state.locked = false;
+      if (wasLocked && state.tabReady && !state.port) {
+        openPort();
+        initialExtractAndAnalyze();
+      }
+    });
+    document.addEventListener('saylient-locked', function () {
+      state.locked = true;
+      closePort();
     });
 
     window.addEventListener('pagehide', closePort);
