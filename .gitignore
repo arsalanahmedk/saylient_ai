@@ -20,3 +20,11 @@ ml/data/raw/*
 *.safetensors
 *.pt
 *.log
+
+# Secrets and keys — never commit (see apps/extension/docs/SECURITY.md)
+*.pem
+*.key
+*.p12
+credentials*.json
+service-account*.json
+*secret*.json
