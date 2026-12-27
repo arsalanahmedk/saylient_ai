@@ -16,6 +16,8 @@
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 const FETCH_TIMEOUT_MS = 20000;
 const CONFIG_KEY = 'saylientApiBaseUrl';
+const STT_ENDPOINT_KEY = 'saylientSttEndpoint';
+const STT_KEY_KEY = 'saylientSttKey';
 
 function normalizeBaseUrl(raw) {
   if (typeof raw !== 'string') return DEFAULT_API_BASE_URL;
@@ -115,6 +117,89 @@ async function getActiveTabId() {
   return tabs && tabs[0] ? tabs[0].id : null;
 }
 
+
+// --- Client tab audio (Call Analyzer) -------------------------------------
+// tabCapture + offscreen document. Capture only ever starts from an
+// explicit panel button press, only when a speech-to-text endpoint is
+// configured, and stops when the panel closes (panel-life port) or
+// the panel asks. Audio is never stored by the extension.
+
+async function getSttConfig() {
+  try {
+    const stored = await chrome.storage.local.get([STT_ENDPOINT_KEY, STT_KEY_KEY]);
+    return {
+      endpoint: typeof stored[STT_ENDPOINT_KEY] === 'string' ? stored[STT_ENDPOINT_KEY].trim() : '',
+      key: typeof stored[STT_KEY_KEY] === 'string' ? stored[STT_KEY_KEY].trim() : '',
+    };
+  } catch {
+    return { endpoint: '', key: '' };
+  }
+}
+
+async function ensureOffscreen() {
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: ['OFFSCREEN_DOCUMENT'],
+  });
+  if (contexts.length > 0) return;
+  await chrome.offscreen.createDocument({
+    url: 'offscreen.html',
+    reasons: ['USER_MEDIA'],
+    justification:
+      'Capture the call tab audio the user asked to transcribe, play it back so they still hear the call, and send short clips to their configured speech-to-text endpoint.',
+  });
+}
+
+async function startTabCapture(tabId, language) {
+  const stt = await getSttConfig();
+  if (!stt.endpoint) return { ok: false, reason: 'not-configured' };
+  let streamId;
+  try {
+    streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
+  } catch (error) {
+    const message = error && error.message ? error.message : '';
+    console.warn('[saylient] tabCapture failed', message);
+    if (/invoked|activeTab|permission/i.test(message)) {
+      return { ok: false, reason: 'not-invoked' };
+    }
+    return { ok: false, reason: 'capture-failed' };
+  }
+  try {
+    await ensureOffscreen();
+    await chrome.runtime.sendMessage({
+      type: 'saylient-offscreen-start',
+      streamId,
+      endpoint: stt.endpoint,
+      key: stt.key,
+      language: typeof language === 'string' ? language : '',
+    });
+  } catch (error) {
+    console.warn('[saylient] offscreen start failed', error && error.message);
+    return { ok: false, reason: 'offscreen-failed' };
+  }
+  return { ok: true };
+}
+
+async function stopTabCapture() {
+  try {
+    await chrome.runtime.sendMessage({ type: 'saylient-offscreen-stop' });
+  } catch {
+    // No offscreen document: nothing was capturing.
+  }
+  try {
+    await chrome.offscreen.closeDocument();
+  } catch {
+    // Already closed.
+  }
+}
+
+// If the panel closes, tab capture must not outlive it.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'saylient-panel-life') return;
+  port.onDisconnect.addListener(() => {
+    stopTabCapture();
+  });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message.type !== 'string') return false;
 
@@ -159,6 +244,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       () => sendResponse({ ok: true, apiBaseUrl }),
       () => sendResponse({ ok: false }),
     );
+    return true;
+  }
+
+  if (message.type === 'saylient-tab-capture-start') {
+    if (typeof message.tabId !== 'number') {
+      sendResponse({ ok: false, reason: 'bad-tab' });
+      return false;
+    }
+    startTabCapture(message.tabId, message.language).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'saylient-tab-capture-stop') {
+    stopTabCapture().then(() => sendResponse({ ok: true }));
     return true;
   }
 
