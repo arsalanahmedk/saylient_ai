@@ -12,8 +12,7 @@
  * backend.
  *
  * No real client IDs or backend exist yet, so every unconfigured
- * path says "not configured yet" honestly instead of faking a
- * login. Passwords are never stored; only a session token is kept,
+ * path says so calmly and honestly instead of faking a login. Passwords are never stored; only a session token is kept,
  * in chrome.storage.session (cleared when the browser closes).
  * See docs/SECURITY.md.
  */
@@ -25,8 +24,9 @@
 
   function $(id) { return document.getElementById(id); }
   var els = {};
-  ['authGate', 'modeSwitch', 'appMain', 'authMainView', 'authVerifyView',
-   'authTotpView', 'authAlert', 'authNote', 'authEmailForm', 'authEmail',
+  ['authGate', 'modeSwitch', 'appMain', 'authWelcomeView', 'authOptionsView',
+   'authEmailView', 'authVerifyView', 'authTotpView', 'authContinueBtn',
+   'authEmailOptionBtn', 'authAlert', 'authNote', 'authEmailForm', 'authEmail',
    'authPassword', 'authEmailSubmit', 'authToggleMode', 'authVerifyForm',
    'authVerifyEmail', 'authVerifyCode', 'authTotpForm', 'authTotpCode',
    'accountLine', 'signOutBtn'].forEach(function (id) { els[id] = $(id); });
@@ -45,7 +45,9 @@
   function hideAlert() { els.authAlert.hidden = true; els.authAlert.textContent = ''; }
 
   function showView(view) {
-    els.authMainView.hidden = view !== 'main';
+    els.authWelcomeView.hidden = view !== 'welcome';
+    els.authOptionsView.hidden = view !== 'options';
+    els.authEmailView.hidden = view !== 'email';
     els.authVerifyView.hidden = view !== 'verify';
     els.authTotpView.hidden = view !== 'totp';
     hideAlert();
@@ -55,6 +57,7 @@
 
   function unlock(session) {
     state.session = session;
+    document.body.classList.remove('auth-locked');
     els.authGate.hidden = true;
     els.modeSwitch.hidden = false;
     els.appMain.hidden = false;
@@ -70,7 +73,8 @@
     els.authPassword.value = '';
     els.authVerifyCode.value = '';
     els.authTotpCode.value = '';
-    showView('main');
+    document.body.classList.add('auth-locked');
+    showView('welcome');
     els.authGate.hidden = false;
     els.modeSwitch.hidden = true;
     els.appMain.hidden = true;
@@ -136,9 +140,8 @@
   }
 
   function notConfiguredMessage(what) {
-    return what + ' is not configured yet. No OAuth client IDs or auth backend exist for this build, ' +
-      'so sign-in cannot complete here. Nothing you typed was stored. ' +
-      'The planned backend is AWS Amplify + Cognito — see docs/SECURITY.md.';
+    return what + " isn't set up yet. Sign-in setup is being completed and accounts open soon. " +
+      'Nothing you typed was stored.';
   }
 
   function handleAuthResult(result, fallbackEmail) {
@@ -328,18 +331,19 @@
   /* ---------- wiring ---------- */
 
   function init() {
-    // Honest per-provider state labels.
-    document.querySelectorAll('[data-provider-state]').forEach(function (el) {
-      var key = el.getAttribute('data-provider-state');
-      var configured = authConfig && authConfig.isConfiguredProvider(key);
-      el.textContent = configured ? '' : 'Not configured yet';
-      el.hidden = !!configured;
-    });
+    // Locked until a session is restored or sign-in completes.
+    document.body.classList.add('auth-locked');
+    showView('welcome');
     if (authConfig && authConfig.isBackendConfigured()) {
       els.authNote.textContent = 'Your password is sent over HTTPS to the sign-in service and is never stored by this extension.';
     }
 
-    document.querySelectorAll('.provider-btn').forEach(function (btn) {
+    els.authContinueBtn.addEventListener('click', function () { showView('options'); });
+    els.authEmailOptionBtn.addEventListener('click', function () { showView('email'); });
+    document.querySelectorAll('[data-auth-back-welcome]').forEach(function (btn) {
+      btn.addEventListener('click', function () { showView('welcome'); });
+    });
+    document.querySelectorAll('.provider-btn[data-provider]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         startProvider(btn.getAttribute('data-provider'));
       });
@@ -355,7 +359,7 @@
       hideAlert();
     });
     document.querySelectorAll('[data-auth-back]').forEach(function (btn) {
-      btn.addEventListener('click', function () { showView('main'); });
+      btn.addEventListener('click', function () { showView('options'); });
     });
     els.signOutBtn.addEventListener('click', signOut);
 
