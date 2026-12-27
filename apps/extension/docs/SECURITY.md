@@ -13,7 +13,7 @@ protection depends on a backend that does not exist yet, it says so.
 - **No real OAuth client IDs and no auth backend exist yet.**
   `lib/auth-config.js` contains clearly-marked empty placeholders.
   Until they are filled in, every provider button and the
-  email/password form show an honest "not configured yet" state.
+  email/password form show a calm "sign-in setup is being completed" state.
   There is no fake login and no bypass.
 - The planned backend is **AWS Amplify + Amazon Cognito** (owner's
   preference, free tier). It needs the owner's AWS account and has
@@ -100,7 +100,7 @@ OAuth 2.0 authorization-code flow with PKCE via
 `chrome.identity.launchWebAuthFlow`, using **public** client IDs from
 `lib/auth-config.js`. State is generated per attempt and verified on
 return. Until a provider's client ID and the backend are configured,
-its button shows "Not configured yet".
+choosing it shows a calm "isn't set up yet" message.
 
 What providers actually verify — and the limits:
 
