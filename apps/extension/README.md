@@ -17,8 +17,10 @@ below before anything else.
 
 - **Login gate exists; sign-in does not work yet.** No OAuth client
   IDs and no auth backend exist. `lib/auth-config.js` holds
-  clearly-marked empty placeholders, and every provider button /
-  email form shows "Not configured yet" instead of faking a login.
+  clearly-marked empty placeholders. The login screen has one
+  "Continue" entry opening the provider options; choosing an
+  unconfigured method says calmly that sign-in setup is being
+  completed instead of faking a login (v0.2.1).
   Planned backend: AWS Amplify + Cognito (needs the owner's AWS
   account; nothing created or deployed). See `docs/SECURITY.md`.
 - **Microphone transcription works with no key** (Chrome's built-in
