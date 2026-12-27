@@ -19,81 +19,120 @@
 
 
 <!-- ======================= LOGIN GATE =======================
-     The panel is locked until sign-in. No real OAuth client IDs or
-     auth backend exist yet (lib/auth-config.js placeholders), so
-     unconfigured providers honestly say so instead of faking a
-     login. See docs/SECURITY.md. -->
+     The panel is locked until sign-in. One "Continue" entry opens
+     the sign-in options (official provider buttons + email). No
+     real OAuth client IDs or auth backend exist yet
+     (lib/auth-config.js placeholders), so unconfigured methods say
+     so calmly instead of faking a login. See docs/SECURITY.md. -->
 <section id="authGate" class="auth-gate" aria-labelledby="authHeading">
   <div class="auth-card card">
-    <span class="auth-mark" aria-hidden="true">S</span>
-    <h2 id="authHeading">Sign in to SaylientAI</h2>
-    <p class="auth-sub">Chat suggestions and the live Call Analyzer unlock after sign-in.</p>
 
-    <div id="authMainView">
+    <!-- Step 1: single entry point -->
+    <div id="authWelcomeView" class="auth-view">
+      <span class="auth-mark" aria-hidden="true">S</span>
+      <h2 id="authHeading">Sign in to SaylientAI</h2>
+      <p class="auth-sub">Polite reply suggestions for chat, and live suggestions during client calls.</p>
+      <button type="button" class="btn btn-primary auth-continue" id="authContinueBtn">Continue</button>
+      <p class="auth-version">SaylientAI extension v0.2.1</p>
+    </div>
+
+    <!-- Step 2: sign-in options -->
+    <div id="authOptionsView" class="auth-view" hidden>
+      <div class="auth-view-head">
+        <button type="button" class="auth-back" data-auth-back-welcome aria-label="Back">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <h3 class="auth-step-title">Continue with</h3>
+        <span class="auth-head-spacer" aria-hidden="true"></span>
+      </div>
+
       <div class="provider-list" role="group" aria-label="Sign in with a provider">
-        <button type="button" class="provider-btn" data-provider="google">
-          <span class="provider-badge badge-google" aria-hidden="true">G</span>
+        <button type="button" class="provider-btn provider-google" data-provider="google">
+          <svg class="provider-icon" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
           <span class="provider-label">Continue with Google</span>
-          <span class="provider-state" data-provider-state="google">Not configured yet</span>
         </button>
-        <button type="button" class="provider-btn" data-provider="linkedin">
-          <span class="provider-badge badge-linkedin" aria-hidden="true">in</span>
-          <span class="provider-label">Continue with LinkedIn</span>
-          <span class="provider-state" data-provider-state="linkedin">Not configured yet</span>
-        </button>
-        <button type="button" class="provider-btn" data-provider="microsoft">
-          <span class="provider-badge badge-microsoft" aria-hidden="true">M</span>
+        <button type="button" class="provider-btn provider-microsoft" data-provider="microsoft">
+          <svg class="provider-icon" viewBox="0 0 23 23" width="19" height="19" aria-hidden="true"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>
           <span class="provider-label">Continue with Microsoft</span>
-          <span class="provider-state" data-provider-state="microsoft">Not configured yet</span>
         </button>
-        <button type="button" class="provider-btn" data-provider="apple">
-          <span class="provider-badge badge-apple" aria-hidden="true">A</span>
+        <button type="button" class="provider-btn provider-apple" data-provider="apple">
+          <svg class="provider-icon" viewBox="0 0 384 512" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>
           <span class="provider-label">Continue with Apple</span>
-          <span class="provider-state" data-provider-state="apple">Not configured yet</span>
         </button>
-        <button type="button" class="provider-btn" data-provider="facebook">
-          <span class="provider-badge badge-facebook" aria-hidden="true">f</span>
+        <button type="button" class="provider-btn provider-linkedin" data-provider="linkedin">
+          <svg class="provider-icon" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45z"/></svg>
+          <span class="provider-label">Continue with LinkedIn</span>
+        </button>
+        <button type="button" class="provider-btn provider-facebook" data-provider="facebook">
+          <svg class="provider-icon" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.09 24 18.1 24 12.07z"/></svg>
           <span class="provider-label">Continue with Facebook</span>
-          <span class="provider-state" data-provider-state="facebook">Not configured yet</span>
         </button>
       </div>
 
-      <div class="auth-divider" aria-hidden="true"><span>or with email</span></div>
+      <div class="auth-divider" aria-hidden="true"><span>or</span></div>
 
+      <button type="button" class="provider-btn provider-email" id="authEmailOptionBtn">
+        <svg class="provider-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        <span class="provider-label">Continue with email</span>
+      </button>
+
+      <p class="auth-note" id="authNote">Sign-in setup is being completed — accounts open soon.</p>
+    </div>
+
+    <!-- Step 3a: email + password -->
+    <div id="authEmailView" class="auth-view" hidden>
+      <div class="auth-view-head">
+        <button type="button" class="auth-back" data-auth-back aria-label="Back to sign-in options">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <h3 class="auth-step-title">Continue with email</h3>
+        <span class="auth-head-spacer" aria-hidden="true"></span>
+      </div>
       <form id="authEmailForm" novalidate>
         <label class="field-label" for="authEmail">Email</label>
         <input type="email" id="authEmail" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
         <label class="field-label" for="authPassword">Password</label>
         <input type="password" id="authPassword" autocomplete="current-password" placeholder="Your password" required>
         <button type="submit" class="btn btn-primary auth-submit" id="authEmailSubmit">Sign in</button>
-        <p class="hint">New here? <button type="button" class="link-btn" id="authToggleMode">Create an account</button></p>
+        <p class="hint auth-switch">New here? <button type="button" class="link-btn" id="authToggleMode">Create an account</button></p>
       </form>
     </div>
 
-    <div id="authVerifyView" hidden>
-      <h3 class="auth-step-title">Verify your email</h3>
+    <!-- Step 3b: email verification -->
+    <div id="authVerifyView" class="auth-view" hidden>
+      <div class="auth-view-head">
+        <button type="button" class="auth-back" data-auth-back aria-label="Back to sign-in options">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <h3 class="auth-step-title">Verify your email</h3>
+        <span class="auth-head-spacer" aria-hidden="true"></span>
+      </div>
       <p class="auth-sub">Enter the 6-digit code sent to <strong id="authVerifyEmail"></strong>.</p>
       <form id="authVerifyForm" novalidate>
         <label class="field-label" for="authVerifyCode">Verification code</label>
         <input type="text" id="authVerifyCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
         <button type="submit" class="btn btn-primary auth-submit">Verify email</button>
       </form>
-      <p class="hint"><button type="button" class="link-btn" data-auth-back>Back to sign in</button></p>
     </div>
 
-    <div id="authTotpView" hidden>
-      <h3 class="auth-step-title">Two-step authentication</h3>
+    <!-- Step 3c: two-step authentication -->
+    <div id="authTotpView" class="auth-view" hidden>
+      <div class="auth-view-head">
+        <button type="button" class="auth-back" data-auth-back aria-label="Back to sign-in options">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <h3 class="auth-step-title">Two-step authentication</h3>
+        <span class="auth-head-spacer" aria-hidden="true"></span>
+      </div>
       <p class="auth-sub">Enter the 6-digit code from your authenticator app.</p>
       <form id="authTotpForm" novalidate>
         <label class="field-label" for="authTotpCode">Authenticator code</label>
         <input type="text" id="authTotpCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
         <button type="submit" class="btn btn-primary auth-submit">Confirm</button>
       </form>
-      <p class="hint"><button type="button" class="link-btn" data-auth-back>Back to sign in</button></p>
     </div>
 
     <p class="call-alert auth-alert" id="authAlert" role="alert" hidden></p>
-    <p class="auth-note" id="authNote">Sign-in is not configured yet: no OAuth client IDs or auth backend exist for this build, so no account can be created or signed into from here. Nothing you type is stored.</p>
   </div>
 </section>
 
