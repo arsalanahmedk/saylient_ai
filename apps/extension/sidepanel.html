@@ -10,98 +10,320 @@
 <header class="panel-head">
   <div class="brand-lock">
     <span class="brand-mark" aria-hidden="true">S</span>
-    <p class="brand">SaylientAI <small>Reply suggestions</small></p>
+    <p class="brand">SaylientAI <small id="brandSub">Reply suggestions</small></p>
   </div>
   <button type="button" id="themeToggle" class="theme-btn" aria-pressed="false" aria-label="Switch to dark mode">
     <span class="theme-label" id="themeLabel">Dark</span>
   </button>
 </header>
 
-<main>
-  <p class="status-line" id="statusLine" role="status" aria-live="polite">Opening: reading the conversation on this page…</p>
 
-  <section class="card" aria-labelledby="conversationHeading">
-    <h2 id="conversationHeading">Conversation text</h2>
-    <p class="note">This text was sent to SaylientAI automatically</p>
-    <label class="field-label" for="extractedText">Text sent for suggestions</label>
-    <textarea id="extractedText" rows="6" maxlength="2000" placeholder="No conversation text found — paste text or select a message"></textarea>
-    <p class="char-row"><span class="char-count" id="charCount">0 / 2000</span></p>
-    <p class="hint" id="extractionHint"></p>
-    <div class="row">
-      <button type="button" id="reanalyzeBtn" class="btn btn-primary">Re-analyze</button>
-      <button type="button" id="clearBtn" class="btn btn-ghost">Clear</button>
+<!-- ======================= LOGIN GATE =======================
+     The panel is locked until sign-in. No real OAuth client IDs or
+     auth backend exist yet (lib/auth-config.js placeholders), so
+     unconfigured providers honestly say so instead of faking a
+     login. See docs/SECURITY.md. -->
+<section id="authGate" class="auth-gate" aria-labelledby="authHeading">
+  <div class="auth-card card">
+    <span class="auth-mark" aria-hidden="true">S</span>
+    <h2 id="authHeading">Sign in to SaylientAI</h2>
+    <p class="auth-sub">Chat suggestions and the live Call Analyzer unlock after sign-in.</p>
+
+    <div id="authMainView">
+      <div class="provider-list" role="group" aria-label="Sign in with a provider">
+        <button type="button" class="provider-btn" data-provider="google">
+          <span class="provider-badge badge-google" aria-hidden="true">G</span>
+          <span class="provider-label">Continue with Google</span>
+          <span class="provider-state" data-provider-state="google">Not configured yet</span>
+        </button>
+        <button type="button" class="provider-btn" data-provider="linkedin">
+          <span class="provider-badge badge-linkedin" aria-hidden="true">in</span>
+          <span class="provider-label">Continue with LinkedIn</span>
+          <span class="provider-state" data-provider-state="linkedin">Not configured yet</span>
+        </button>
+        <button type="button" class="provider-btn" data-provider="microsoft">
+          <span class="provider-badge badge-microsoft" aria-hidden="true">M</span>
+          <span class="provider-label">Continue with Microsoft</span>
+          <span class="provider-state" data-provider-state="microsoft">Not configured yet</span>
+        </button>
+        <button type="button" class="provider-btn" data-provider="apple">
+          <span class="provider-badge badge-apple" aria-hidden="true">A</span>
+          <span class="provider-label">Continue with Apple</span>
+          <span class="provider-state" data-provider-state="apple">Not configured yet</span>
+        </button>
+        <button type="button" class="provider-btn" data-provider="facebook">
+          <span class="provider-badge badge-facebook" aria-hidden="true">f</span>
+          <span class="provider-label">Continue with Facebook</span>
+          <span class="provider-state" data-provider-state="facebook">Not configured yet</span>
+        </button>
+      </div>
+
+      <div class="auth-divider" aria-hidden="true"><span>or with email</span></div>
+
+      <form id="authEmailForm" novalidate>
+        <label class="field-label" for="authEmail">Email</label>
+        <input type="email" id="authEmail" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
+        <label class="field-label" for="authPassword">Password</label>
+        <input type="password" id="authPassword" autocomplete="current-password" placeholder="Your password" required>
+        <button type="submit" class="btn btn-primary auth-submit" id="authEmailSubmit">Sign in</button>
+        <p class="hint">New here? <button type="button" class="link-btn" id="authToggleMode">Create an account</button></p>
+      </form>
     </div>
-    <button type="button" id="newMessagesBtn" class="btn btn-ghost new-messages" hidden>New messages detected — Re-analyze</button>
-    <label class="pause-row" for="pauseToggle">
-      <input type="checkbox" id="pauseToggle">
-      <span>Pause auto-analyze</span>
-    </label>
-    <label class="field-label" for="goalInput">Goal (optional)</label>
-    <input type="text" id="goalInput" maxlength="300" placeholder="For example: ask for payment politely">
-  </section>
 
-  <section class="card" aria-labelledby="toneHeading">
-    <h2 id="toneHeading">Tone</h2>
-    <div class="tones" role="group" aria-label="Reply tone">
-      <button type="button" class="tone" data-tone="polite" aria-pressed="true">Polite</button>
-      <button type="button" class="tone" data-tone="friendly" aria-pressed="false">Friendly</button>
-      <button type="button" class="tone" data-tone="firm" aria-pressed="false">Firm</button>
-      <button type="button" class="tone" data-tone="formal" aria-pressed="false">Formal</button>
+    <div id="authVerifyView" hidden>
+      <h3 class="auth-step-title">Verify your email</h3>
+      <p class="auth-sub">Enter the 6-digit code sent to <strong id="authVerifyEmail"></strong>.</p>
+      <form id="authVerifyForm" novalidate>
+        <label class="field-label" for="authVerifyCode">Verification code</label>
+        <input type="text" id="authVerifyCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+        <button type="submit" class="btn btn-primary auth-submit">Verify email</button>
+      </form>
+      <p class="hint"><button type="button" class="link-btn" data-auth-back>Back to sign in</button></p>
     </div>
-  </section>
 
-  <div id="skeleton" class="card skeleton" hidden aria-hidden="true">
-    <div class="sk-line"></div>
-    <div class="sk-line"></div>
-    <div class="sk-line short"></div>
-    <p class="sk-text">Generating suggestions…</p>
+    <div id="authTotpView" hidden>
+      <h3 class="auth-step-title">Two-step authentication</h3>
+      <p class="auth-sub">Enter the 6-digit code from your authenticator app.</p>
+      <form id="authTotpForm" novalidate>
+        <label class="field-label" for="authTotpCode">Authenticator code</label>
+        <input type="text" id="authTotpCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+        <button type="submit" class="btn btn-primary auth-submit">Confirm</button>
+      </form>
+      <p class="hint"><button type="button" class="link-btn" data-auth-back>Back to sign in</button></p>
+    </div>
+
+    <p class="call-alert auth-alert" id="authAlert" role="alert" hidden></p>
+    <p class="auth-note" id="authNote">Sign-in is not configured yet: no OAuth client IDs or auth backend exist for this build, so no account can be created or signed into from here. Nothing you type is stored.</p>
+  </div>
+</section>
+
+<div class="mode-switch" id="modeSwitch" hidden role="tablist" aria-label="Panel mode">
+  <span class="mode-thumb" id="modeThumb" aria-hidden="true"></span>
+  <button type="button" class="mode-btn is-active" id="modeChatBtn" role="tab" aria-selected="true" aria-controls="chatMode">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    Chat
+  </button>
+  <button type="button" class="mode-btn" id="modeCallBtn" role="tab" aria-selected="false" aria-controls="callMode">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+    Call Analyzer
+    <span class="live-dot" id="modeLiveDot" hidden aria-hidden="true"></span>
+  </button>
+</div>
+
+<main id="appMain" hidden>
+  <!-- ======================= CHAT MODE ======================= -->
+  <div id="chatMode" class="mode-pane is-active" role="tabpanel" aria-labelledby="modeChatBtn">
+    <p class="status-line" id="statusLine" role="status" aria-live="polite">Opening: reading the conversation on this page…</p>
+
+    <section class="card" aria-labelledby="conversationHeading">
+      <h2 id="conversationHeading">Conversation text</h2>
+      <p class="note">This text was sent to SaylientAI automatically</p>
+      <label class="field-label" for="extractedText">Text sent for suggestions</label>
+      <textarea id="extractedText" rows="6" maxlength="2000" placeholder="No conversation text found — paste text or select a message"></textarea>
+      <p class="char-row"><span class="char-count" id="charCount">0 / 2000</span></p>
+      <p class="hint" id="extractionHint"></p>
+      <div class="row">
+        <button type="button" id="reanalyzeBtn" class="btn btn-primary">Re-analyze</button>
+        <button type="button" id="clearBtn" class="btn btn-ghost">Clear</button>
+      </div>
+      <button type="button" id="newMessagesBtn" class="btn btn-ghost new-messages" hidden>New messages detected — Re-analyze</button>
+      <label class="pause-row" for="pauseToggle">
+        <input type="checkbox" id="pauseToggle">
+        <span>Pause auto-analyze</span>
+      </label>
+      <label class="field-label" for="goalInput">Goal (optional)</label>
+      <input type="text" id="goalInput" maxlength="300" placeholder="For example: ask for payment politely">
+    </section>
+
+    <section class="card" aria-labelledby="toneHeading">
+      <h2 id="toneHeading">Tone</h2>
+      <div class="tones" role="group" aria-label="Reply tone">
+        <button type="button" class="tone" data-tone="polite" aria-pressed="true">Polite</button>
+        <button type="button" class="tone" data-tone="friendly" aria-pressed="false">Friendly</button>
+        <button type="button" class="tone" data-tone="firm" aria-pressed="false">Firm</button>
+        <button type="button" class="tone" data-tone="formal" aria-pressed="false">Formal</button>
+      </div>
+    </section>
+
+    <div id="skeleton" class="card skeleton" hidden aria-hidden="true">
+      <div class="sk-line"></div>
+      <div class="sk-line"></div>
+      <div class="sk-line short"></div>
+      <p class="sk-text">Generating suggestions…</p>
+    </div>
+
+    <section id="errorBox" class="card error-box" hidden aria-labelledby="errorHeading">
+      <h2 id="errorHeading">Could not get suggestions</h2>
+      <p id="errorMessage"></p>
+      <button type="button" id="retryBtn" class="btn btn-primary">Retry</button>
+    </section>
+
+    <section id="emptyBox" class="card" hidden aria-labelledby="emptyHeading">
+      <h2 id="emptyHeading">No conversation text found</h2>
+      <p>No conversation text found — paste text or select a message, then press Re-analyze.</p>
+    </section>
+
+    <section id="resultsBox" class="card" hidden aria-labelledby="resultsHeading">
+      <h2 id="resultsHeading">Suggestions</h2>
+      <p class="meta-line" id="analysisLine"></p>
+      <p class="meta-line"><strong>Politeness score:</strong> <span id="scoreValue">–</span> / 100</p>
+      <p class="meta-line"><strong>Scenario:</strong> <span id="scenarioValue">–</span></p>
+      <p class="meta-line"><strong>Strategy:</strong> <span id="strategyValue">–</span></p>
+      <p id="explanationText"></p>
+      <p class="engine-line" id="engineLine"></p>
+      <div id="replyCards"></div>
+      <div class="row">
+        <button type="button" id="regenerateBtn" class="btn btn-ghost">Regenerate</button>
+      </div>
+    </section>
   </div>
 
-  <section id="errorBox" class="card error-box" hidden aria-labelledby="errorHeading">
-    <h2 id="errorHeading">Could not get suggestions</h2>
-    <p id="errorMessage"></p>
-    <button type="button" id="retryBtn" class="btn btn-primary">Retry</button>
-  </section>
+  <!-- ======================= CALL MODE ======================= -->
+  <div id="callMode" class="mode-pane" role="tabpanel" aria-labelledby="modeCallBtn" hidden>
+    <section class="card consent-card" aria-labelledby="consentHeading">
+      <h2 id="consentHeading">Before you start</h2>
+      <ul class="consent-list">
+        <li><strong>Tell the other person</strong> that you are using a live assistant on this call.</li>
+        <li><strong>Audio is never stored</strong> by SaylientAI. The transcript stays in this panel unless you configure a backend or speech-to-text endpoint in Settings.</li>
+        <li>Microphone transcription uses <strong>Chrome's built-in speech service</strong> (your voice is sent to Google to become text, then processed on this device). Suggestions are generated locally — nothing is ever sent or spoken for you.</li>
+      </ul>
+    </section>
 
-  <section id="emptyBox" class="card" hidden aria-labelledby="emptyHeading">
-    <h2 id="emptyHeading">No conversation text found</h2>
-    <p>No conversation text found — paste text or select a message, then press Re-analyze.</p>
-  </section>
+    <section class="card call-controls" aria-labelledby="callHeading">
+      <div class="call-head">
+        <h2 id="callHeading">Live call</h2>
+        <p class="call-timer" id="callTimer" aria-label="Call session time">00:00</p>
+      </div>
 
-  <section id="resultsBox" class="card" hidden aria-labelledby="resultsHeading">
-    <h2 id="resultsHeading">Suggestions</h2>
-    <p class="meta-line" id="analysisLine"></p>
-    <p class="meta-line"><strong>Politeness score:</strong> <span id="scoreValue">–</span> / 100</p>
-    <p class="meta-line"><strong>Scenario:</strong> <span id="scenarioValue">–</span></p>
-    <p class="meta-line"><strong>Strategy:</strong> <span id="strategyValue">–</span></p>
-    <p id="explanationText"></p>
-    <p class="engine-line" id="engineLine"></p>
-    <div id="replyCards"></div>
-    <div class="row">
-      <button type="button" id="regenerateBtn" class="btn btn-ghost">Regenerate</button>
-    </div>
-  </section>
+      <div class="source-grid" role="group" aria-label="What to listen to">
+        <button type="button" class="source-card is-active" id="sourceMicBtn" aria-pressed="true">
+          <span class="source-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </span>
+          <span class="source-name">My microphone</span>
+          <span class="source-note">Works now, no key needed</span>
+        </button>
+        <button type="button" class="source-card" id="sourceTabBtn" aria-pressed="false">
+          <span class="source-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+          </span>
+          <span class="source-name">Client tab audio</span>
+          <span class="source-note" id="tabSourceNote">Needs speech-to-text setup</span>
+        </button>
+      </div>
 
+      <label class="field-label" for="callLanguage">Spoken language</label>
+      <select id="callLanguage" class="select">
+        <option value="en-US" selected>English (US)</option>
+        <option value="en-GB">English (UK)</option>
+        <option value="ur-PK">Urdu (اردو)</option>
+        <option value="hi-IN">Hindi (हिन्दी)</option>
+        <option value="ar-SA">Arabic (العربية)</option>
+        <option value="ar-AE">Arabic (UAE)</option>
+        <option value="es-ES">Spanish</option>
+        <option value="fr-FR">French</option>
+        <option value="de-DE">German</option>
+        <option value="tr-TR">Turkish</option>
+      </select>
+
+      <div class="call-action-row">
+        <button type="button" id="callStartBtn" class="btn btn-primary btn-call">
+          <span class="rec-dot" id="recDot" aria-hidden="true"></span>
+          <span id="callStartLabel">Start listening</span>
+        </button>
+        <div class="level-meter" id="levelMeter" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <p class="call-status" id="callStatus" role="status" aria-live="polite">Ready. Press Start listening when the call begins.</p>
+      <p class="call-alert" id="callAlert" role="alert" hidden></p>
+    </section>
+
+    <section class="card say-card" id="sayCard" aria-labelledby="sayHeading">
+      <div class="say-head">
+        <h2 id="sayHeading">Say this</h2>
+        <span class="say-badge" id="sayBadge" hidden>Live</span>
+      </div>
+      <div class="say-meta" id="sayMeta" hidden>
+        <span class="chip chip-scenario" id="sayScenario"></span>
+        <span class="chip chip-strategy" id="sayStrategy"></span>
+      </div>
+      <p class="say-heard" id="sayHeard" hidden></p>
+      <p class="say-text" id="sayText">When a sentence is heard, a polite reply you can say out loud will appear here in real time.</p>
+      <p class="say-why" id="sayWhy" hidden></p>
+      <div class="tones call-tones" role="group" aria-label="Spoken reply tone">
+        <button type="button" class="tone call-tone" data-call-tone="professional" aria-pressed="true">Professional</button>
+        <button type="button" class="tone call-tone" data-call-tone="friendly" aria-pressed="false">Friendly</button>
+        <button type="button" class="tone call-tone" data-call-tone="firm" aria-pressed="false">Firm</button>
+        <button type="button" class="tone call-tone" data-call-tone="short" aria-pressed="false">Short</button>
+      </div>
+      <div class="row">
+        <button type="button" id="sayCopyBtn" class="btn btn-ghost" disabled>Copy reply</button>
+        <span class="action-note" id="sayCopyNote" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="card transcript-card" aria-labelledby="transcriptHeading">
+      <div class="transcript-head">
+        <h2 id="transcriptHeading">Live transcript</h2>
+        <div class="transcript-tools">
+          <button type="button" id="transcriptCopyBtn" class="small-btn" disabled>Copy</button>
+          <button type="button" id="transcriptClearBtn" class="small-btn" disabled>Clear</button>
+        </div>
+      </div>
+      <div class="transcript" id="transcript" aria-live="polite">
+        <p class="transcript-empty" id="transcriptEmpty">Nothing heard yet. The words spoken on the call will appear here as they are recognised, in the language selected above.</p>
+      </div>
+      <p class="transcript-interim" id="transcriptInterim" hidden></p>
+    </section>
+
+    <section class="card" id="historyCard" aria-labelledby="historyHeading" hidden>
+      <h2 id="historyHeading">Earlier suggestions</h2>
+      <div id="suggestionHistory"></div>
+    </section>
+  </div>
+
+  <!-- ======================= SETTINGS ======================= -->
   <details class="card settings" id="settingsDetails">
     <summary>Settings</summary>
     <div class="settings-body">
-      <label class="field-label" for="apiBaseInput">API base URL</label>
+      <label class="field-label" for="apiBaseInput">API base URL (Chat mode)</label>
       <input type="url" id="apiBaseInput" inputmode="url" placeholder="http://localhost:8000">
-      <p class="hint">Used for the suggestion API. No sign-in is used by this extension.</p>
+      <p class="hint">Used for the Chat mode suggestion API. No sign-in is used by this extension. Call mode suggestions are generated locally and need no API.</p>
       <div class="row">
         <button type="button" id="saveApiBtn" class="btn btn-ghost">Save API URL</button>
       </div>
       <p class="hint" id="apiSavedNote" role="status" aria-live="polite"></p>
-      <p class="hint">No sign-in: this build works without an account. Feedback below is stored only in this browser.</p>
+
+      <label class="field-label" for="sttEndpointInput">Speech-to-text endpoint (client tab audio)</label>
+      <input type="url" id="sttEndpointInput" inputmode="url" placeholder="https://your-stt-server.example/transcribe">
+      <label class="field-label" for="sttKeyInput">Speech-to-text key (optional)</label>
+      <input type="password" id="sttKeyInput" autocomplete="off" placeholder="Stored only in this browser">
+      <p class="hint">Only needed to transcribe the <strong>client's</strong> voice from the call tab. The extension sends short audio clips to this endpoint as multipart form data (field <code>audio</code>, plus <code>language</code>) and expects JSON back: <code>{"text": "…"}</code>. The key, if set, is sent as a Bearer token to that endpoint only. Your microphone needs none of this.</p>
+      <div class="row">
+        <button type="button" id="saveSttBtn" class="btn btn-ghost">Save speech-to-text settings</button>
+      </div>
+      <p class="hint" id="sttSavedNote" role="status" aria-live="polite"></p>
+
+      <label class="field-label">Account</label>
+      <p class="hint" id="accountLine">Signed in.</p>
+      <div class="row">
+        <button type="button" id="signOutBtn" class="btn btn-ghost">Sign out</button>
+      </div>
+      <p class="hint">Feedback is stored only in this browser. Your password is never stored by this extension.</p>
     </div>
   </details>
 
-  <p class="footer-note">SaylientAI never sends or inserts a reply on its own. Copy needs a click; Insert needs two clicks and only writes into the compose box.</p>
+  <p class="footer-note">SaylientAI never sends, inserts or speaks a reply on its own. Copy needs a click; Insert needs two clicks and only writes into the compose box. On a call, you always say the words yourself.</p>
 </main>
 
 <script src="lib/redact.js"></script>
 <script src="lib/extract.js"></script>
 <script src="lib/util.js"></script>
+<script src="lib/call-engine.js"></script>
+<script src="lib/auth-config.js"></script>
 <script src="sidepanel.js"></script>
+<script src="sidepanel-call.js"></script>
+<script src="sidepanel-auth.js"></script>
 </body>
 </html>
