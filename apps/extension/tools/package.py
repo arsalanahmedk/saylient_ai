@@ -22,15 +22,22 @@ SHIPPED = [
     "sidepanel.html",
     "sidepanel.css",
     "sidepanel.js",
+    "sidepanel-call.js",
+    "sidepanel-auth.js",
+    "offscreen.html",
+    "offscreen.js",
     "background.js",
     "content/extractor.js",
     "lib/redact.js",
     "lib/extract.js",
     "lib/util.js",
+    "lib/call-engine.js",
+    "lib/auth-config.js",
     "icons/icon16.png",
     "icons/icon48.png",
     "icons/icon128.png",
     "README.md",
+    "docs/SECURITY.md",
 ]
 
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
