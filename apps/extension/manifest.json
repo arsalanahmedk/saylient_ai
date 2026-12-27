@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SaylientAI",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Sign in to get polite reply suggestions for your conversations and live suggestions during client calls. Reads the conversation only while the panel is open, listens only when you press Start, and never sends, inserts or speaks anything without you.",
   "permissions": [
     "sidePanel",
