@@ -1230,3 +1230,39 @@
           }, 90);
         });
       })();
+
+/* ---------- extension download ----------
+   The extension zip is hosted on this site as base64 text
+   (extension-zip-data.js, loaded on first click) and decoded back
+   into the exact .zip file in the browser. */
+(function () {
+  var btn = document.getElementById('extDownload');
+  if (!btn) { return; }
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    var done = function () { btn.disabled = false; };
+    var save = function () {
+      try {
+        var b64 = window.SAYLIENT_EXTENSION_ZIP_B64;
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+        var url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'saylient-extension.zip';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      } catch (e) { /* leave the button usable for a retry */ }
+      done();
+    };
+    if (window.SAYLIENT_EXTENSION_ZIP_B64) { save(); return; }
+    var s = document.createElement('script');
+    s.src = 'extension-zip-data.js';
+    s.onload = save;
+    s.onerror = done;
+    document.head.appendChild(s);
+  });
+})();
