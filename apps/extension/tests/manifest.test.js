@@ -17,16 +17,22 @@ test('manifest is valid JSON with the locked permissions and CSP', () => {
 
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, 'SaylientAI');
-  assert.deepEqual(manifest.permissions, ['sidePanel', 'storage']);
+  // identity: OAuth login gate. tabCapture/offscreen/activeTab:
+  // client call-tab audio, only on explicit user action.
+  assert.deepEqual(manifest.permissions, [
+    'sidePanel', 'storage', 'identity', 'tabCapture', 'offscreen', 'activeTab',
+  ]);
+  assert.deepEqual(manifest.optional_host_permissions, [
+    'https://*/*', 'http://localhost/*', 'http://127.0.0.1/*',
+  ]);
   assert.deepEqual(manifest.host_permissions, [
     'http://localhost:8000/*',
     'http://127.0.0.1:8000/*',
     'https://api.saylient.example/*',
   ]);
   assert.ok(!raw.includes('<all_urls>'), 'no <all_urls>');
-  assert.ok(!raw.includes('identity'), 'no identity permission');
   assert.ok(!raw.includes('scripting'), 'no scripting permission');
-  assert.ok(!raw.includes('activeTab'), 'no activeTab permission');
+  assert.ok(!raw.includes('"cookies"'), 'no cookies permission');
   assert.equal(
     manifest.content_security_policy.extension_pages,
     "script-src 'self'; object-src 'self'",
@@ -89,34 +95,46 @@ test('every file referenced by the manifest exists on disk', () => {
   }
   assert.ok(fs.existsSync(path.join(EXT_DIR, 'sidepanel.css')));
   assert.ok(fs.existsSync(path.join(EXT_DIR, 'sidepanel.js')));
+  for (const rel of ['sidepanel-call.js', 'sidepanel-auth.js', 'offscreen.html', 'offscreen.js', 'lib/call-engine.js', 'lib/auth-config.js', 'docs/SECURITY.md']) {
+    assert.ok(fs.existsSync(path.join(EXT_DIR, rel)), 'missing: ' + rel);
+  }
 });
 
 test('no shipped JS uses eval, remote code, innerHTML, identity or auth headers', () => {
   const jsFiles = [
     'sidepanel.js',
+    'sidepanel-call.js',
+    'sidepanel-auth.js',
+    'offscreen.js',
     'background.js',
     'content/extractor.js',
     'lib/redact.js',
     'lib/extract.js',
     'lib/util.js',
+    'lib/call-engine.js',
+    'lib/auth-config.js',
   ];
   const forbidden = [
     'eval(',
     'new Function',
     'innerHTML',
     'document.write',
-    'chrome.identity',
-    'launchWebAuthFlow',
   ];
   // An Authorization header literal (an actual header being sent), not
   // a comment explaining that no such header is sent.
   const forbiddenHeader = /['"]Authorization['"]\s*:/;
+  const noAuthHeaderFiles = [
+    'sidepanel.js', 'background.js', 'content/extractor.js',
+    'lib/redact.js', 'lib/extract.js', 'lib/util.js', 'lib/call-engine.js',
+  ];
   for (const rel of jsFiles) {
     const src = read(rel);
     for (const pattern of forbidden) {
       assert.ok(!src.includes(pattern), rel + ' must not contain ' + pattern);
     }
-    assert.ok(!forbiddenHeader.test(src), rel + ' must not send an Authorization header');
+    if (noAuthHeaderFiles.includes(rel)) {
+      assert.ok(!forbiddenHeader.test(src), rel + ' must not send an Authorization header');
+    }
   }
 });
 
@@ -124,7 +142,7 @@ test('side panel HTML loads only local scripts and has no inline handlers', () =
   const html = read('sidepanel.html');
   assert.ok(!html.includes('src="http'), 'no remote script source');
   assert.ok(!/on(click|input|change|load)=/i.test(html), 'no inline event handlers');
-  for (const local of ['lib/redact.js', 'lib/extract.js', 'lib/util.js', 'sidepanel.js', 'sidepanel.css']) {
+  for (const local of ['lib/redact.js', 'lib/extract.js', 'lib/util.js', 'lib/call-engine.js', 'lib/auth-config.js', 'sidepanel.js', 'sidepanel-call.js', 'sidepanel-auth.js', 'sidepanel.css']) {
     assert.ok(html.includes(local), 'missing local include: ' + local);
   }
 });
