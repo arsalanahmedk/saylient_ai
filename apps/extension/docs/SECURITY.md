@@ -1,6 +1,6 @@
 # SaylientAI Extension — Security Design
 
-Status as of 27 December 2026. This document separates what is
+Status as of 29 December 2026. This document separates what is
 **implemented in the extension today** from what is **designed for the
 backend and not yet built**. Nothing here overclaims: where a
 protection depends on a backend that does not exist yet, it says so.
@@ -11,13 +11,22 @@ protection depends on a backend that does not exist yet, it says so.
   locked until sign-in, and no page text is read or analysed while
   locked.
 - **No real OAuth client IDs and no auth backend exist yet.**
-  `lib/auth-config.js` contains clearly-marked empty placeholders.
+  `src/lib/auth-config.ts` contains clearly-marked empty placeholders.
   Until they are filled in, every provider button and the
   email/password form show a calm "sign-in setup is being completed" state.
   There is no fake login and no bypass.
 - The planned backend is **AWS Amplify + Amazon Cognito** (owner's
   preference, free tier). It needs the owner's AWS account and has
   **not** been created or deployed.
+
+## Message sender validation
+
+- Runtime messages broadcast to every extension context, so the
+  service worker **sender-checks privileged requests** (Chat API
+  relay, config read/write, tab-capture start/stop): they are only
+  accepted from the extension's own pages (side panel, options),
+  never from a content script running in a web page. The typed
+  protocol lives in `src/utils/messaging.ts` and is unit-tested.
 
 ## Transport security (TLS everywhere)
 
@@ -66,7 +75,7 @@ protection depends on a backend that does not exist yet, it says so.
 ## API keys: public vs private
 
 - A **publishable/public key** may live in the extension
-  (`publishableKey` in `lib/auth-config.js`), but anyone who unpacks
+  (`publishableKey` in `src/lib/auth-config.ts`), but anyone who unpacks
   the extension can read it. It must therefore be **scoped to public
   operations only and rate-limited** on the backend, and it must
   grant no privileged access.
@@ -98,7 +107,7 @@ protection depends on a backend that does not exist yet, it says so.
 Google, LinkedIn, Microsoft, Apple and Facebook buttons start an
 OAuth 2.0 authorization-code flow with PKCE via
 `chrome.identity.launchWebAuthFlow`, using **public** client IDs from
-`lib/auth-config.js`. State is generated per attempt and verified on
+`src/lib/auth-config.ts`. State is generated per attempt and verified on
 return. Until a provider's client ID and the backend are configured,
 choosing it shows a calm "isn't set up yet" message.
 
