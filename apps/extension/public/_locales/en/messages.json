@@ -1,0 +1,10 @@
+{
+  "appName": {
+    "message": "SaylientAI",
+    "description": "Extension name shown in Chrome and the Web Store."
+  },
+  "appDescription": {
+    "message": "Sign in to get polite reply suggestions for your conversations and live suggestions during client calls. Reads the conversation only while the panel is open, listens only when you press Start, and never sends, inserts or speaks anything without you.",
+    "description": "Extension description shown in Chrome and the Web Store."
+  }
+}
