@@ -1,0 +1,94 @@
+/* SaylientAI side panel — Neumorphism, approved 60/30/10 palette.
+   Tokens copied from apps/web/styles.css (read-only source).
+   Light: Polar White #F1F3F4 base, Glacier Blue #9CBDE0 secondary,
+   Storm Grey #5A6268 text / Matte Black #1C1D20 headings,
+   Safety Orange #FF5F00 small touches only.
+   Dark: Ink Navy #171C28 base, Pearl White #F2F4F6 text. */
+
+:root {
+  --bg: #F1F3F4;
+  --surface: #F1F3F4;
+  --ink: #1C1D20;
+  --ink-soft: #5A6268;
+  --ink-faint: #68727A;
+  --accent: #FF5F00;
+  --accent-ink: #1C1D20;
+  --second: #9CBDE0;
+  --second-soft: #DCEAF6;
+  --glacier-ink: #2E5A85;
+  --shadow-dark: #C6D2DC;
+  --shadow-light: #ffffff;
+  --inset-dark: #CBD6DE;
+  --inset-light: #ffffff;
+  --ring: rgba(46, 90, 133, .4);
+  --ok: #1e7d4f;
+  --warn-bg: #FDEEE3;
+  --warn-ink: #7A4416;
+  --error: #A93226;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171C28;
+    --surface: #171C28;
+    --ink: #F2F4F6;
+    --ink-soft: #C2CAD6;
+    --ink-faint: #93A0B4;
+    --accent: #FF5F00;
+    --accent-ink: #1C1D20;
+    --second: #9CBDE0;
+    --second-soft: #232E44;
+    --glacier-ink: #9CBDE0;
+    --shadow-dark: #0B0E14;
+    --shadow-light: #262F42;
+    --inset-dark: #0B0E14;
+    --inset-light: #262F42;
+    --ring: rgba(156, 189, 224, .45);
+    --ok: #5fce96;
+    --warn-bg: #33261A;
+    --warn-ink: #FFC9A3;
+    --error: #FF9B8A;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #171C28;
+  --surface: #171C28;
+  --ink: #F2F4F6;
+  --ink-soft: #C2CAD6;
+  --ink-faint: #93A0B4;
+  --accent: #FF5F00;
+  --accent-ink: #1C1D20;
+  --second: #9CBDE0;
+  --second-soft: #232E44;
+  --glacier-ink: #9CBDE0;
+  --shadow-dark: #0B0E14;
+  --shadow-light: #262F42;
+  --inset-dark: #0B0E14;
+  --inset-light: #262F42;
+  --ring: rgba(156, 189, 224, .45);
+  --ok: #5fce96;
+  --warn-bg: #33261A;
+  --warn-ink: #FFC9A3;
+  --error: #FF9B8A;
+}
+:root[data-theme="light"] {
+  --bg: #F1F3F4;
+  --surface: #F1F3F4;
+  --ink: #1C1D20;
+  --ink-soft: #5A6268;
+  --ink-faint: #68727A;
+  --accent: #FF5F00;
+  --accent-ink: #1C1D20;
+  --second: #9CBDE0;
+  --second-soft: #DCEAF6;
+  --glacier-ink: #2E5A85;
+  --shadow-dark: #C6D2DC;
+  --shadow-light: #ffffff;
+  --inset-dark: #CBD6DE;
+  --inset-light: #ffffff;
+  --ring: rgba(46, 90, 133, .4);
+  --ok: #1e7d4f;
+  --warn-bg: #FDEEE3;
+  --warn-ink: #7A4416;
+  --error: #A93226;
+}
+
