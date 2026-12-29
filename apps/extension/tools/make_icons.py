@@ -8,7 +8,7 @@ Safety Orange (#FF5F00) dot — the approved 60/30/10 palette, no text
 (the mark must stay legible at 16 px).
 
 Usage: python3 tools/make_icons.py   (run from apps/extension/)
-Outputs: icons/icon16.png, icons/icon48.png, icons/icon128.png
+Outputs: public/icon/16.png, public/icon/48.png, public/icon/128.png
 """
 
 from __future__ import annotations
@@ -121,10 +121,10 @@ def render_icon(size: int) -> list[list[tuple[int, int, int, int]]]:
 
 def main() -> int:
     here = Path(__file__).resolve().parent.parent  # apps/extension/
-    icons_dir = here / "icons"
+    icons_dir = here / "public" / "icon"
     icons_dir.mkdir(parents=True, exist_ok=True)
     for size in (16, 48, 128):
-        out = icons_dir / f"icon{size}.png"
+        out = icons_dir / f"{size}.png"
         write_png(out, size, render_icon(size))
         print(f"wrote {out} ({size}x{size})")
     return 0
