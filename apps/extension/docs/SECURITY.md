@@ -178,6 +178,12 @@ What providers actually verify — and the limits:
   the panel closes or the mode switches. Short clips go only to the
   endpoint the user configured (HTTPS enforced). There is no fake
   transcript when no endpoint exists.
+- The intended endpoint is the Saylient backend's `POST /v1/transcribe`,
+  which runs the free Whisper small model
+  (`Systran/faster-whisper-small`, Hugging Face) locally on the
+  backend — no third-party speech provider, no API key, Urdu +
+  English. The backend processes audio in memory and never stores
+  or logs it; only transcript text is returned.
 - The panel shows a consent note: tell the other party a live
   assistant is in use. Recording/consent law varies by jurisdiction;
   the user is responsible for complying with it.
