@@ -397,7 +397,7 @@ export function initCall(): void {
   function startTabCapture() {
     hideAlert();
     if (!state.sttConfigured) {
-      showAlert('Client-side transcription needs setup first: add a speech-to-text endpoint (and key, if your provider needs one) in Settings below. Until then, only your microphone can be transcribed — SaylientAI will not fake the client\'s words.');
+      showAlert('Client-side transcription needs setup first: add your Saylient backend speech-to-text endpoint (…/v1/transcribe, Whisper — no key needed) in Settings below. Until then, only your microphone can be transcribed — SaylientAI will not fake the client\'s words.');
       els.settingsDetails.open = true;
       setStatus('Speech-to-text endpoint not configured yet.');
       return;
