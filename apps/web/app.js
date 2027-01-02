@@ -3,8 +3,7 @@
         var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         /* ============ App data ============ */
-        var APPS = ['WhatsApp', 'Gmail', 'Upwork', 'Fiverr', 'LinkedIn', 'Slack', 'Teams'];
-        var SECONDARY_APPS = ['Slack', 'Teams'];
+        var APPS = ['Fiverr', 'Upwork', 'LinkedIn', 'Hubstaff', 'Gmail', 'WhatsApp', 'Teams', 'Google Chats', 'Slack'];
 
         var mqTrack = document.getElementById('mqTrack');
         if (mqTrack) {
@@ -17,7 +16,7 @@
         }
         var appsRow = document.getElementById('appsRow');
         if (appsRow) {
-          appsRow.innerHTML = APPS.map(function (a) { var sec = SECONDARY_APPS.indexOf(a) !== -1; return '<span class="pill-chip neu-sm' + (sec ? ' pill-chip-secondary' : '') + '"' + (sec ? ' title="Secondary option"' : '') + '>' + a + (sec ? ' · also works' : '') + '</span>'; }).join('');
+          appsRow.innerHTML = APPS.map(function (a) { return '<span class="pill-chip neu-sm">' + a + '</span>'; }).join('');
         }
 
         /* ============ Router ============ */
@@ -818,10 +817,10 @@
           { type: 'tone', label: 'Friendly', toneKey: 'friendly', r: 124, a: 210, rev: true },
           { type: 'tone', label: 'Firm', toneKey: 'firm', r: 124, a: 330 },
           /* middle ring — platform chips */
-          { type: 'platform', label: 'Gmail', key: 'gmail', r: 182, a: 18 },
-          { type: 'platform', label: 'LinkedIn', key: 'linkedin', r: 182, a: 90 },
-          { type: 'platform', label: 'Upwork', key: 'upwork', r: 182, a: 162, rev: true },
-          { type: 'platform', label: 'Fiverr', key: 'fiverr', r: 182, a: 234 },
+          { type: 'platform', label: 'Fiverr', key: 'fiverr', r: 182, a: 18 },
+          { type: 'platform', label: 'Upwork', key: 'upwork', r: 182, a: 90 },
+          { type: 'platform', label: 'LinkedIn', key: 'linkedin', r: 182, a: 162, rev: true },
+          { type: 'platform', label: 'Gmail', key: 'gmail', r: 182, a: 234 },
           { type: 'platform', label: 'WhatsApp', key: 'whatsapp', r: 182, a: 306, rev: true },
           /* outer ring — small icon chips */
           { type: 'icon', icon: 'chat', r: 238, a: 40 },
@@ -850,18 +849,18 @@
         }
 
         var RW_EXAMPLES = [
+          { key: 'upwork', meta: 'Upwork · Professional · Rate negotiation', tone: 'Professional', toneKey: 'polite',
+            before: 'client says my rate is too high, what do i say',
+            after: "Thank you for sharing your budget. My rate reflects the scope and revisions included; I can adjust the scope to fit, or keep everything at the quoted price." },
+          { key: 'linkedin', meta: 'LinkedIn · Firm · Unpaid extra work', tone: 'Firm', toneKey: 'firm',
+            before: 'this extra work was not in the deal, i wont do it free',
+            after: "Hello, I'm happy to add the extra work. As it is outside our agreed scope, I'll send a revised quote for your approval before I begin. Thank you." },
           { key: 'gmail', meta: 'Gmail · Professional · Payment reminder', tone: 'Professional', toneKey: 'polite',
             before: 'hi, invoice #1048 is still unpaid. plz pay asap, its been 2 weeks',
             after: "Hello, I hope you're well. This is a polite reminder that invoice #1048, issued two weeks ago, is still outstanding. Could you please arrange payment at your earliest convenience? Thank you." },
           { key: 'whatsapp', meta: 'WhatsApp · Friendly · Clearer requirements', tone: 'Friendly', toneKey: 'friendly',
             before: 'what do u mean make it better, tell me properly',
-            after: "Hi! Happy to improve it. Could you share which parts you'd like changed — the layout, colours or text? That will help me get it right first time. Thanks!" },
-          { key: 'linkedin', meta: 'LinkedIn · Firm · Unpaid extra work', tone: 'Firm', toneKey: 'firm',
-            before: 'this extra work was not in the deal, i wont do it free',
-            after: "Hello, I'm happy to add the extra work. As it is outside our agreed scope, I'll send a revised quote for your approval before I begin. Thank you." },
-          { key: 'upwork', meta: 'Upwork · Professional · Rate negotiation', tone: 'Professional', toneKey: 'polite',
-            before: 'client says my rate is too high, what do i say',
-            after: "Thank you for sharing your budget. My rate reflects the scope and revisions included; I can adjust the scope to fit, or keep everything at the quoted price." }
+            after: "Hi! Happy to improve it. Could you share which parts you'd like changed — the layout, colours or text? That will help me get it right first time. Thanks!" }
         ];
         var rwCard = document.getElementById('rewriteCard');
         var rwBefore = document.getElementById('rwBefore');
