@@ -33,7 +33,7 @@
       <h2 id="authHeading">Sign in to SaylientAI</h2>
       <p class="auth-sub">Polite reply suggestions for chat, and live suggestions during client calls.</p>
       <button type="button" class="btn btn-primary auth-continue" id="authContinueBtn">Continue</button>
-      <p class="auth-version">SaylientAI extension v0.3.0</p>
+      <p class="auth-version">SaylientAI extension v0.3.1</p>
     </div>
 
     <!-- Step 2: sign-in options -->
@@ -224,6 +224,7 @@
       <ul class="consent-list">
         <li><strong>Tell the other person</strong> that you are using a live assistant on this call.</li>
         <li><strong>Audio is never stored</strong> by SaylientAI. The transcript stays in this panel unless you configure a backend or speech-to-text endpoint in Settings.</li>
+        <li>The <strong>client's voice</strong> (call-tab audio) is transcribed by the free Whisper model on <strong>your Saylient backend</strong> when its <code>/v1/transcribe</code> endpoint is set in Settings; the backend does not store the audio.</li>
         <li>Microphone transcription uses <strong>Chrome's built-in speech service</strong> (your voice is sent to Google to become text, then processed on this device). Suggestions are generated locally — nothing is ever sent or spoken for you.</li>
       </ul>
     </section>
@@ -335,10 +336,10 @@
       <p class="hint" id="apiSavedNote" role="status" aria-live="polite"></p>
 
       <label class="field-label" for="sttEndpointInput">Speech-to-text endpoint (client tab audio)</label>
-      <input type="url" id="sttEndpointInput" inputmode="url" placeholder="https://your-stt-server.example/transcribe">
+      <input type="url" id="sttEndpointInput" inputmode="url" placeholder="https://your-saylient-backend.example/v1/transcribe">
       <label class="field-label" for="sttKeyInput">Speech-to-text key (optional)</label>
       <input type="password" id="sttKeyInput" autocomplete="off" placeholder="Stored only in this browser">
-      <p class="hint">Only needed to transcribe the <strong>client's</strong> voice from the call tab. The extension sends short audio clips to this endpoint as multipart form data (field <code>audio</code>, plus <code>language</code>) and expects JSON back: <code>{"text": "…"}</code>. The key, if set, is sent as a Bearer token to that endpoint only. Your microphone needs none of this.</p>
+      <p class="hint">Only needed to transcribe the <strong>client's</strong> voice from the call tab. Point this at your Saylient backend's <code>/v1/transcribe</code> endpoint: it runs the free Whisper small model (Hugging Face) on the backend, understands Urdu and English, needs no key, and never stores the audio. The extension sends short audio clips to this endpoint as multipart form data (field <code>audio</code>, plus <code>language</code>) and expects JSON back: <code>{"text": "…"}</code>. The key, if set, is sent as a Bearer token to that endpoint only. Your microphone needs none of this.</p>
       <div class="row">
         <button type="button" id="saveSttBtn" class="btn btn-ghost">Save speech-to-text settings</button>
       </div>
