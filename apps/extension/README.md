@@ -25,9 +25,15 @@ below before anything else.
   Planned backend: AWS Amplify + Cognito (needs the owner's AWS
   account; nothing created or deployed). See `docs/SECURITY.md`.
 - **Microphone transcription works with no key** (Chrome's built-in
-  speech service). **Client tab transcription needs a
-  speech-to-text endpoint + key** configured in Settings; without
-  one, the UI says so and never fakes the client's words.
+  speech service). **Client tab transcription uses the Saylient
+  backend's `POST /v1/transcribe` endpoint**, which runs the free
+  Whisper small model (`Systran/faster-whisper-small`, Hugging Face)
+  locally on the backend — multilingual (Urdu + English), no key,
+  audio never stored. Set the endpoint URL in Settings
+  (e.g. `https://your-saylient-backend.example/v1/transcribe`, or
+  `http://localhost:8000/v1/transcribe` for local dev); without one,
+  the UI says so and never fakes the client's words. The backend is
+  not deployed live yet — run `apps/api` locally or deploy it first.
 - Call suggestions come from a **local rule engine**
   (`src/lib/call-engine.ts`) — no backend, no network, no AI API. It is
   a baseline, not a trained model.
@@ -106,7 +112,7 @@ live assistant is in use. Audio is never stored by SaylientAI.
   processed locally. Accuracy depends on your mic, noise, accent
   and connection. Chrome only.
 
-### Client tab audio (needs speech-to-text setup)
+### Client tab audio (Whisper on the Saylient backend)
 
 - `chrome.tabCapture` + an offscreen document capture the call tab
   (Google Meet, Zoom web, WhatsApp Web), play it back so you still
