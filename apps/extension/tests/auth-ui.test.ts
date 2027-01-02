@@ -43,10 +43,10 @@ test('login gate has no entrance transform animation that can double text', () =
   assert.match(css, /body\.auth-locked \.brand-lock \{ display: none; \}/);
 });
 
-test('extension version is 0.3.0 and shown on the login screen', () => {
+test('extension version is 0.3.1 and shown on the login screen', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.version, '0.3.0');
-  assert.match(read(PANEL_HTML), /SaylientAI extension v0\.3\.0/);
+  assert.equal(pkg.version, '0.3.1');
+  assert.match(read(PANEL_HTML), /SaylientAI extension v0\.3\.1/);
   const manifest = JSON.parse(read('.output/chrome-mv3/manifest.json'));
-  assert.equal(manifest.version, '0.3.0');
+  assert.equal(manifest.version, '0.3.1');
 });
