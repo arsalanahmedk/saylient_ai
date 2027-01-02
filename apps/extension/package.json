@@ -1,6 +1,6 @@
 {
   "name": "saylient-extension",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "SaylientAI Chrome extension (Manifest V3 side panel): polite reply suggestions for chat and live suggestions during client calls. Never sends, inserts or speaks anything without the user.",
