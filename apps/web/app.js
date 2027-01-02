@@ -3,7 +3,8 @@
         var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         /* ============ App data ============ */
-        var APPS = ['WhatsApp', 'Instagram', 'Messenger', 'Telegram', 'Snapchat', 'TikTok', 'Discord', 'X', 'Gmail', 'Slack', 'LinkedIn', 'Teams', 'Upwork', 'Fiverr'];
+        var APPS = ['WhatsApp', 'Gmail', 'Upwork', 'Fiverr', 'LinkedIn', 'Slack', 'Teams'];
+        var SECONDARY_APPS = ['Slack', 'Teams'];
 
         var mqTrack = document.getElementById('mqTrack');
         if (mqTrack) {
@@ -16,7 +17,7 @@
         }
         var appsRow = document.getElementById('appsRow');
         if (appsRow) {
-          appsRow.innerHTML = APPS.map(function (a) { return '<span class="pill-chip neu-sm">' + a + '</span>'; }).join('');
+          appsRow.innerHTML = APPS.map(function (a) { var sec = SECONDARY_APPS.indexOf(a) !== -1; return '<span class="pill-chip neu-sm' + (sec ? ' pill-chip-secondary' : '') + '"' + (sec ? ' title="Secondary option"' : '') + '>' + a + (sec ? ' · also works' : '') + '</span>'; }).join('');
         }
 
         /* ============ Router ============ */
@@ -248,6 +249,53 @@
         var SAMPLE = OUTS;
         var TONE_LABELS = { professional: 'Professional', friendly: 'Friendly', firm: 'Firm', short: 'Short' };
 
+        var TONE_STRATEGIES = {
+          professional: 'negative politeness',
+          friendly: 'positive politeness',
+          firm: 'bald on-record, softened',
+          short: 'direct, concise on-record'
+        };
+        var TONE_STRATEGY_TEXT = {
+          professional: '<strong>Professional = negative politeness</strong> (Brown & Levinson, 1987): courteous hedging that avoids imposing on the client.',
+          friendly: '<strong>Friendly = positive politeness</strong> (Brown & Levinson, 1987): warmth and shared ground, with the ask still clear.',
+          firm: '<strong>Firm = bald on-record, softened with redress</strong> (Brown & Levinson, 1987): direct about scope and deadlines, without sounding rude.',
+          short: '<strong>Short = direct, concise on-record wording</strong> (Brown & Levinson, 1987): the same meaning in half the words.'
+        };
+        var SCENARIOS = [
+          { keys: ['invoice','unpaid','payment','pay ','paid','overdue','reminder'], name: 'a payment reminder', tone: 'professional', why: 'a payment reminder works best courteous and complete.' },
+          { keys: ['extra','scope','also add','additional','more pages','unpaid extra'], name: 'unpaid extra work', tone: 'firm', why: 'extra work needs a clear boundary, softened so the client relationship stays intact.' },
+          { keys: ['delay','deadline','late','more time','extension','tomorrow','thursday','friday'], name: 'a delay', tone: 'professional', why: 'a delay needs courtesy, a clear new date and no excuses.' },
+          { keys: ['rate','price','budget','discount','cheaper','cost','quote'], name: 'rate negotiation', tone: 'professional', why: 'rates need calm, complete wording that protects your value.' },
+          { keys: ['complaint','angry','refund','not happy','wrong','mistake','sorry'], name: 'a complaint', tone: 'friendly', why: 'a complaint needs warmth first, then a clear fix.' },
+          { keys: ['requirement','unclear','details','specification','what exactly','look better','brief'], name: 'clearer requirements', tone: 'friendly', why: 'asking for clearer requirements works best warm and specific.' }
+        ];
+        var recommendedTone = 'professional';
+        var toneStrategyEl = document.getElementById('toneStrategy');
+        var toneRecName = document.getElementById('toneRecName');
+        var toneRecWhy = document.getElementById('toneRecWhy');
+        var toneRecUse = document.getElementById('toneRecUse');
+        function setTone(tone) {
+          currentTone = tone;
+          toneBtns.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tone') === tone ? 'true' : 'false'); });
+          if (toneStrategyEl) { toneStrategyEl.innerHTML = TONE_STRATEGY_TEXT[tone]; }
+        }
+        function updateRecommendation() {
+          var text = ' ' + draft.value.toLowerCase() + ' ';
+          var found = null;
+          for (var i = 0; i < SCENARIOS.length && !found; i++) {
+            for (var j = 0; j < SCENARIOS[i].keys.length; j++) {
+              if (text.indexOf(SCENARIOS[i].keys[j]) !== -1) { found = SCENARIOS[i]; break; }
+            }
+          }
+          if (!found) { found = { name: 'this client message', tone: 'professional', why: 'professional is the safe default with clients.' }; }
+          recommendedTone = found.tone;
+          if (toneRecName) { toneRecName.textContent = TONE_LABELS[recommendedTone]; }
+          if (toneRecWhy) { toneRecWhy.textContent = 'for ' + found.name + ', ' + found.why; }
+          toneBtns.forEach(function (b) { b.classList.toggle('is-recommended', b.getAttribute('data-tone') === recommendedTone); });
+        }
+        if (toneRecUse) { toneRecUse.addEventListener('click', function () { setTone(recommendedTone); }); }
+
+
         function updateComposer() {
           charCount.textContent = draft.value.length + ' / 2,000';
           sendBtn.disabled = busy || !draft.value.trim();
@@ -266,11 +314,10 @@
         }
 
         toneBtns.forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            currentTone = btn.getAttribute('data-tone');
-            toneBtns.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
-          });
+          btn.addEventListener('click', function () { setTone(btn.getAttribute('data-tone')); });
         });
+        draft.addEventListener('input', updateRecommendation);
+        updateRecommendation();
 
         function clean(text) {
           var t = text.replace(/\s+/g, ' ').trim();
@@ -334,7 +381,7 @@
           body.className = 'msg-body';
           var meta = document.createElement('span');
           meta.className = 'msg-meta';
-          meta.textContent = 'Polished · ' + TONE_LABELS[tone];
+          meta.textContent = 'Suggested · ' + TONE_LABELS[tone] + ' · ' + TONE_STRATEGIES[tone];
           var msgText = document.createElement('p');
           msgText.className = 'msg-text';
           msgText.textContent = text;
@@ -346,7 +393,7 @@
           copyBtn.textContent = 'Copy reply';
           var note = document.createElement('span');
           note.className = 'copy-note';
-          note.textContent = 'Copied — paste it anywhere.';
+          note.textContent = 'Copied — review it, then paste it into your client chat.';
           copyBtn.addEventListener('click', function () { copyReply(text, note); });
           actions.appendChild(copyBtn);
           actions.appendChild(note);
@@ -374,6 +421,44 @@
           scrollThread();
           return row;
         }
+
+        var SCENARIO_REPLIES = [
+          { keys: ['extra','scope','also add','additional','more pages'], replies: {
+            professional: 'Hello, I am happy to add this extra work. As it is outside our agreed scope, I will send a revised quote for your approval before I begin. Thank you.',
+            friendly: 'Hi! Happy to add that for you. It sits outside our agreed scope, so I will send a quick revised quote first — hope that is okay!',
+            firm: 'Hello, I can add the extra work once we agree the revised quote, as it is outside the original scope. Please confirm and I will begin. Thank you.',
+            short: 'Happy to add it — it is outside the agreed scope, so I will send a revised quote for approval first.' } },
+          { keys: ['delay','deadline','more time','extension'], replies: {
+            professional: 'Hello, I need a little more time to finish this properly. I will deliver by the revised date and keep you updated. Thank you for understanding.',
+            friendly: 'Hi! I need a little more time to get this right. I will keep you posted and deliver as soon as it is ready — thanks for understanding!',
+            firm: 'Hello, delivery will move to the revised date so the quality stays where it should be. I will update you on progress. Thank you.',
+            short: 'I need a little more time and will deliver by the revised date. Thank you for understanding.' } },
+          { keys: ['rate','price','budget','discount','cheaper','cost','quote'], replies: {
+            professional: 'Thank you for sharing your budget. My rate reflects the scope and revisions included; I can adjust the scope to fit, or keep everything at the quoted price.',
+            friendly: 'Thanks for sharing your budget! I can trim the scope to fit it, or keep everything included at the quoted price — your choice.',
+            firm: 'Hello, the quoted rate stands for the full scope. If the budget is fixed, we can reduce the scope to match it. Please let me know.',
+            short: 'My rate covers the full scope; I can adjust the scope to fit your budget instead.' } },
+          { keys: ['complaint','angry','refund','not happy','wrong','mistake'], replies: {
+            professional: 'I am sorry this missed the mark. Please tell me exactly what should change and I will revise it right away.',
+            friendly: 'I am really sorry about that! Tell me exactly what should change and I will fix it right away.',
+            firm: 'I am sorry this was not right. Please list the changes needed and I will revise it immediately.',
+            short: 'Sorry about that — please tell me what to change and I will revise it right away.' } },
+          { keys: ['requirement','unclear','details','specification','what exactly','look better','brief'], replies: {
+            professional: 'Hello, to get this right first time, could you share clearer requirements — which parts should change, and how? Thank you.',
+            friendly: 'Hi! Happy to help. Could you share a few more details on what you would like changed? That will help me get it right first time.',
+            firm: 'Hello, I need clearer requirements before I begin, so the result matches what you expect. Please share the details. Thank you.',
+            short: 'Could you share clearer requirements, so I get this right first time?' } }
+        ];
+        function scenarioReply(text, tone) {
+          var t = text.toLowerCase();
+          for (var i = 0; i < SCENARIO_REPLIES.length; i++) {
+            for (var j = 0; j < SCENARIO_REPLIES[i].keys.length; j++) {
+              if (t.indexOf(SCENARIO_REPLIES[i].keys[j]) !== -1) { return SCENARIO_REPLIES[i].replies[tone]; }
+            }
+          }
+          return null;
+        }
+
         function submitDraft() {
           if (busy) { return; }
           var text = draft.value.trim();
@@ -387,7 +472,7 @@
           var typing = appendTyping();
           setTimeout(function () {
             if (typing.parentNode) { typing.parentNode.removeChild(typing); }
-            var polished = text.toLowerCase().indexOf(SAMPLE_KEY) !== -1 ? SAMPLE[tone] : genericRewrite(text, tone);
+            var polished = text.toLowerCase().indexOf(SAMPLE_KEY) !== -1 ? SAMPLE[tone] : (scenarioReply(text, tone) || genericRewrite(text, tone));
             appendAssistant(polished, tone);
             busy = false;
             updateComposer();
@@ -765,18 +850,18 @@
         }
 
         var RW_EXAMPLES = [
-          { key: 'gmail', meta: 'Gmail · Professional', tone: 'Professional', toneKey: 'polite',
+          { key: 'gmail', meta: 'Gmail · Professional · Payment reminder', tone: 'Professional', toneKey: 'polite',
             before: 'hi, invoice #1048 is still unpaid. plz pay asap, its been 2 weeks',
             after: "Hello, I hope you're well. This is a polite reminder that invoice #1048, issued two weeks ago, is still outstanding. Could you please arrange payment at your earliest convenience? Thank you." },
-          { key: 'whatsapp', meta: 'WhatsApp · Friendly', tone: 'Friendly', toneKey: 'friendly',
-            before: 'cant make it today, something came up. sorry',
-            after: "Hi! Really sorry — something has come up and I can't make it today. Could we move it to tomorrow instead? Thanks so much for understanding!" },
-          { key: 'linkedin', meta: 'LinkedIn · Firm', tone: 'Firm', toneKey: 'firm',
-            before: 'still waiting on those files. third time asking now',
-            after: "Hello, I'm still waiting on the files requested earlier — this is my third follow-up. Please send them today so we can keep the project on schedule. Thank you." },
-          { key: 'upwork', meta: 'Upwork · Friendly', tone: 'Friendly', toneKey: 'friendly',
-            before: 'your price is way too high. do it cheaper or forget it',
-            after: "Hi, thanks for the quote! It's a little above my budget at the moment — is there any flexibility on the price? I'd really like to work with you on this." }
+          { key: 'whatsapp', meta: 'WhatsApp · Friendly · Clearer requirements', tone: 'Friendly', toneKey: 'friendly',
+            before: 'what do u mean make it better, tell me properly',
+            after: "Hi! Happy to improve it. Could you share which parts you'd like changed — the layout, colours or text? That will help me get it right first time. Thanks!" },
+          { key: 'linkedin', meta: 'LinkedIn · Firm · Unpaid extra work', tone: 'Firm', toneKey: 'firm',
+            before: 'this extra work was not in the deal, i wont do it free',
+            after: "Hello, I'm happy to add the extra work. As it is outside our agreed scope, I'll send a revised quote for your approval before I begin. Thank you." },
+          { key: 'upwork', meta: 'Upwork · Professional · Rate negotiation', tone: 'Professional', toneKey: 'polite',
+            before: 'client says my rate is too high, what do i say',
+            after: "Thank you for sharing your budget. My rate reflects the scope and revisions included; I can adjust the scope to fit, or keep everything at the quoted price." }
         ];
         var rwCard = document.getElementById('rewriteCard');
         var rwBefore = document.getElementById('rwBefore');
