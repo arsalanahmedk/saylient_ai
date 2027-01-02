@@ -769,9 +769,9 @@
         width: 27px; height: 27px; border-radius: 8px; flex: none;
         display: grid; place-items: center;
         font-family: "Inter Tight", sans-serif; font-weight: 800; font-size: 13px; line-height: 1;
-        color: #fff; background: #8A9099;
+        color: #fff; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(16,16,20,.08), 0 1px 4px rgba(16,16,20,.10);
       }
-      .pv-mq-mark.mq-wa { background: #25D366; }
+      .pv-mq-mark.mq-wa { background: #FFFFFF; }
       .pv-mq-mark.mq-ig { background: #DC2743; }
       .pv-mq-mark.mq-ms { background: #0084FF; }
       .pv-mq-mark.mq-tg { background: #229ED9; }
@@ -779,14 +779,14 @@
       .pv-mq-mark.mq-tt { background: #161823; font-size: 15px; }
       .pv-mq-mark.mq-dc { background: #5865F2; }
       .pv-mq-mark.mq-x { background: #000000; box-shadow: inset 0 0 0 1px rgba(140, 148, 158, .45); }
-      .pv-mq-mark.mq-gm { background: #EA4335; }
-      .pv-mq-mark.mq-sl { background: #611F69; font-size: 15px; }
-      .pv-mq-mark.mq-li { background: #0A66C2; font-family: "Inter", sans-serif; font-size: 12px; letter-spacing: -.01em; }
-      .pv-mq-mark.mq-tm { background: #4B53BC; }
-      .pv-mq-mark.mq-up { background: #14A800; font-size: 11px; letter-spacing: -.02em; }
-      .pv-mq-mark.mq-fv { background: #1DBF73; font-size: 12.5px; font-style: italic; letter-spacing: -.03em; }
-      .pv-mq-mark.mq-hb { background: #00A651; }
-      .pv-mq-mark.mq-gc { background: #1A73E8; }
+      .pv-mq-mark.mq-gm { background: #FFFFFF; }
+      .pv-mq-mark.mq-sl { background: #FFFFFF; }
+      .pv-mq-mark.mq-li { background: #FFFFFF; }
+      .pv-mq-mark.mq-tm { background: #FFFFFF; }
+      .pv-mq-mark.mq-up { background: #FFFFFF; }
+      .pv-mq-mark.mq-fv { background: #FFFFFF; }
+      .pv-mq-mark.mq-hb { background: #FFFFFF; }
+      .pv-mq-mark.mq-gc { background: #FFFFFF; }
       .pv-mq-mark svg { display: block; }
       .pv-mq-name { font-size: 15.5px; font-weight: 700; letter-spacing: .01em; color: var(--pv-ink); }
 
@@ -2039,3 +2039,9 @@
       @media (max-width: 640px) { .tone-rec .copy-btn { margin-left: 0; } }
       .pv-card p.pv-client { -webkit-line-clamp: 1; }
       .pv-card p:not(.pv-client) { -webkit-line-clamp: 5; }
+
+      /* Official platform logos in chips */
+      .pill-chip, .mq-chip { display: inline-flex; align-items: center; gap: 8px; }
+      .pill-chip svg, .pill-chip img, .mq-chip svg, .mq-chip img { flex: none; display: block; }
+      .dash-sugg-tile { background: #FFFFFF !important; }
+      .dash-sugg-tile svg, .dash-sugg-tile img { display: block; }
