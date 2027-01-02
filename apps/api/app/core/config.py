@@ -39,6 +39,12 @@ class Settings:
     max_body_bytes: int = 16_384
     llm_timeout_seconds: float = 20.0
 
+    # Speech-to-text (Call Analyzer client tab audio). Free Whisper
+    # model from Hugging Face, run locally via faster-whisper; no
+    # key needed. Audio clips are ~6 s WebM, so 10 MB is generous.
+    whisper_model: str = "Systran/faster-whisper-small"
+    max_audio_bytes: int = 10 * 1024 * 1024
+
     # LLM provider. "" or "none" means: no external calls, the rule-based
     # engine (prototype-0.1) answers everything. See docs/LLM_CHOICE.md.
     ai_provider: str = ""
@@ -99,6 +105,12 @@ def get_settings() -> Settings:
         ai_model=os.environ.get("AI_MODEL", "").strip(),
         llm_timeout_seconds=float(
             os.environ.get("AI_TIMEOUT_SECONDS", "20") or 20
+        ),
+        whisper_model=os.environ.get("WHISPER_MODEL", "").strip()
+        or "Systran/faster-whisper-small",
+        max_audio_bytes=int(
+            os.environ.get("MAX_AUDIO_BYTES", str(10 * 1024 * 1024))
+            or 10 * 1024 * 1024
         ),
     )
     settings.validate()
