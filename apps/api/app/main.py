@@ -9,6 +9,10 @@ What this app does:
   (never the key, never the model output).
 - ``POST /v1/analyze`` — rule-engine-only analysis (deterministic).
 - ``POST /v1/suggest`` — LLM-first suggestion with rule-based fallback.
+- ``POST /v1/transcribe`` — Call Analyzer speech-to-text: short
+  WebM/WAV clip in, transcript JSON out. Free Whisper small model
+  (Hugging Face) run locally via faster-whisper; audio is processed
+  in memory and never stored.
 
 Wiring (adapted from the live repo's ``backend/app/main.py``):
 - one error envelope for every failure, ``X-Request-Id`` on every
@@ -21,9 +25,11 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import uuid
+from collections import defaultdict, deque
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -33,6 +39,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import get_settings
 from app.schemas import AnalyzeRequest, AnalyzeResponse, SuggestRequest, SuggestResponse
 from app.services import suggest as suggest_service
+from app.services import transcribe as transcribe_service
 
 logger = logging.getLogger("saylient")
 
@@ -105,7 +112,14 @@ class BodySizeMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         settings = get_settings()
         body = await request.body()
-        if len(body) > settings.max_body_bytes:
+        # Audio clips legitimately exceed the 16 KB JSON cap; they get
+        # their own cap (plus multipart overhead) instead.
+        limit = (
+            settings.max_audio_bytes + 65_536
+            if request.url.path == "/v1/transcribe"
+            else settings.max_body_bytes
+        )
+        if len(body) > limit:
             return _error_response(
                 request,
                 status=413,
@@ -192,6 +206,8 @@ def create_app() -> FastAPI:
             "llm_provider": settings.provider,
             "llm_enabled": settings.llm_enabled,
             "llm_model": settings.llm_model if settings.llm_enabled else None,
+            "stt_model": settings.whisper_model,
+            "stt_loaded": transcribe_service.model_loaded(),
         }
 
     @app.post("/v1/analyze", response_model=AnalyzeResponse)
@@ -213,6 +229,74 @@ def create_app() -> FastAPI:
             tone=payload.tone,
             directness=payload.directness,
         )
+
+    # Simple per-IP sliding-window limit for transcription: the
+    # extension sends one ~6 s clip at a time, so 30/min is ample
+    # headroom while stopping accidental loops from pinning the CPU.
+    _transcribe_hits: dict[str, deque] = defaultdict(deque)
+
+    @app.post("/v1/transcribe")
+    async def transcribe_endpoint(
+        request: Request,
+        audio: UploadFile = File(...),
+        language: str | None = Form(default=None),
+    ):
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        hits = _transcribe_hits[client_ip]
+        while hits and now - hits[0] > 60:
+            hits.popleft()
+        if len(hits) >= 30:
+            return _error_response(
+                request,
+                status=429,
+                code="RATE_LIMITED",
+                message="Too many transcription requests. Please wait a minute.",
+            )
+        hits.append(now)
+
+        data = await audio.read()
+        if not data:
+            return _error_response(
+                request,
+                status=422,
+                code="VALIDATION_ERROR",
+                message="The audio upload was empty.",
+            )
+        if len(data) > settings.max_audio_bytes:
+            return _error_response(
+                request,
+                status=413,
+                code="TOO_LARGE",
+                message="The audio clip is too large.",
+            )
+        try:
+            result = transcribe_service.transcribe_audio(
+                data, language=language, model_name=settings.whisper_model
+            )
+        except transcribe_service.TranscriptionUnavailable as exc:
+            return _error_response(
+                request, status=503, code="STT_UNAVAILABLE", message=str(exc)
+            )
+        except Exception:
+            logger.exception("transcription failed")
+            return _error_response(
+                request,
+                status=422,
+                code="VALIDATION_ERROR",
+                message="That audio could not be transcribed. "
+                "Send a short WebM/Opus or WAV clip.",
+            )
+        # "text" is the field the extension reads; the rest is detail
+        # for debugging/evaluation. Audio itself is never stored.
+        return {
+            "text": result.text,
+            "language": result.language,
+            "language_probability": result.language_probability,
+            "duration_seconds": result.duration_seconds,
+            "segments": list(result.segments),
+            "model": result.model,
+        }
 
     return app
 
